@@ -2,7 +2,7 @@
    Network-first: com internet, sempre busca a versão nova no servidor;
    o cache só entra como reserva quando está sem internet. */
 'use strict';
-var CACHE = 'cubirds-v44';
+var CACHE = 'cubirds-v45';
 
 self.addEventListener('install', function (event) {
   event.waitUntil(self.skipWaiting());
@@ -23,6 +23,9 @@ self.addEventListener('fetch', function (event) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  /* O vídeo explicativo fica fora do service worker: o navegador
+     cuida sozinho dos pedaços (range) e da reprodução. */
+  if (/\.mp4$/i.test(url.pathname)) return;
   /* A checagem de versão nunca pode vir do cache. */
   if (url.searchParams.has('verificar')) {
     event.respondWith(fetch(req, { cache: 'no-store' }));

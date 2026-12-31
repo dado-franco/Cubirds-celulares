@@ -1,4 +1,4 @@
-/* Cubirds v44 — copiar código e copiar convite menores e discretos, numa fileirinha logo abaixo do código da sala, fora das ações principais; v43 — "é a sua vez" em texto branco negrito, com contorno vermelho piscante ao redor das letras e sem caixa atrás; v42 — coleção com as cartas das espécies lado a lado, sem uma cobrir a outra (o flamingo e o número do conjunto ficam inteiros e visíveis); v41 — "é a sua vez" sem caixinha: letras vermelhas iluminadas, com aura difusa e brilho atravessando o texto, piscando sobre a barra cinza; v40 — coleção sem uma carta cobrindo a outra e número de cada bando visível; manual visual na tela inicial, com logo oficial, cartas reais e exemplos didáticos; v39 — bando pequeno ou grande em caixinha legível, na largura da carta e dentro da mão; "é a sua vez" em branco negrito sobre fundo vermelho sofisticado piscando, na barra cinza; v38 — descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
+/* Cubirds v45 — vídeo explicativo aprovado (v3, voz masculina animada, pronúncia "Cúbards") no botão "Ver vídeo" da tela inicial, abrindo em popup sem sair da tela; v44 — copiar código e copiar convite menores e discretos, numa fileirinha logo abaixo do código da sala, fora das ações principais; v43 — "é a sua vez" em texto branco negrito, com contorno vermelho piscante ao redor das letras e sem caixa atrás; v42 — coleção com as cartas das espécies lado a lado, sem uma cobrir a outra (o flamingo e o número do conjunto ficam inteiros e visíveis); v41 — "é a sua vez" sem caixinha: letras vermelhas iluminadas, com aura difusa e brilho atravessando o texto, piscando sobre a barra cinza; v40 — coleção sem uma carta cobrindo a outra e número de cada bando visível; manual visual na tela inicial, com logo oficial, cartas reais e exemplos didáticos; v39 — bando pequeno ou grande em caixinha legível, na largura da carta e dentro da mão; "é a sua vez" em branco negrito sobre fundo vermelho sofisticado piscando, na barra cinza; v38 — descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
    jogo, sem voos simultâneos para lugares diferentes; v36 — barra da
    sua vez cinza, com o "é a sua vez" maior em vermelho piscando;
    v35 — sair só com a portinha e o SAIR, um pouco maior,
@@ -18,7 +18,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 44;
+  var VERSAO = 45;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -749,7 +749,7 @@
     atualizacaoPendente: 0, recarregandoAtualizacao: false, verificandoAtualizacao: false,
     selecionada: null, pendente: null, intencaoSeq: 0, aguardandoAcao: false,
     intencoesVistas: {}, botChave: '', botTimer: null, testeIds: null,
-    menuAberto: false, menuSecao: 'placar', manualAberto: false, cartaAmpliada: null, ultimoJogo: null,
+    menuAberto: false, menuSecao: 'placar', manualAberto: false, videoAberto: false, cartaAmpliada: null, ultimoJogo: null,
     ultimoMeuId: null, suprimirAnimacao: {}, arrasto: null,
     animacaoToken: 0, animacaoTimers: [], encaixeAte: 0
   };
@@ -1070,6 +1070,23 @@
       cartaImg(carta, '') +
       (qtd ? '<b>' + qtd + '</b>' : '') + '</span>';
   }
+  /* v45 — vídeo explicativo aprovado por Eduardo (versão 3 do
+     vídeo: voz masculina animada, pronúncia "Cúbards", música do
+     Odin) no botão "Ver vídeo" da tela inicial. Abre em popup,
+     sem sair da tela inicial; fechar para o vídeo. */
+  function videoHtml() {
+    if (!ui.videoAberto) return '';
+    return '<div class="video-fundo" id="video-fundo">' +
+      '<section class="video-caixa" role="dialog" aria-modal="true" ' +
+      'aria-label="Vídeo explicativo do CuBirds">' +
+      '<button class="manual-fechar-topo video-fechar-topo" ' +
+      'id="video-fechar-topo" aria-label="Fechar vídeo">×</button>' +
+      '<video class="video-explicativo" controls autoplay playsinline ' +
+      'preload="auto" src="cubirds-video-explicativo.mp4?v=' + VERSAO +
+      '"></video>' +
+      '<button class="botao video-fechar" id="video-fechar">Fechar</button>' +
+      '</section></div>';
+  }
   function manualHtml() {
     if (!ui.manualAberto) return '';
     var seteEspecies = ['flamingo-01', 'coruja-01', 'tucano-01', 'arara-01',
@@ -1221,7 +1238,7 @@
         '</div>' +
       '</div></section>' +
       '<footer class="rodape"><b>versão ' +
-      VERSAO + '</b></footer>' + manualHtml() + '</main>';
+      VERSAO + '</b></footer>' + manualHtml() + videoHtml() + '</main>';
     var apelido = document.getElementById('apelido');
     var codigo = document.getElementById('codigo');
     apelido.addEventListener('input', function () {
@@ -1279,7 +1296,25 @@
       }
     });
     document.getElementById('video').addEventListener('click', function () {
-      toast('Vídeo entra depois.');
+      ui.videoAberto = true;
+      renderInicio();
+      var fecharVideo = document.getElementById('video-fechar');
+      if (fecharVideo) fecharVideo.focus();
+    });
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#video-fechar, #video-fechar-topo'),
+      function (btn) {
+        btn.addEventListener('click', function () {
+          ui.videoAberto = false;
+          renderInicio();
+        });
+      });
+    var videoFundo = document.getElementById('video-fundo');
+    if (videoFundo) videoFundo.addEventListener('click', function (ev) {
+      if (ev.target === videoFundo) {
+        ui.videoAberto = false;
+        renderInicio();
+      }
     });
   }
 
