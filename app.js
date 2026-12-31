@@ -1,4 +1,6 @@
-/* Cubirds v24 — animações de todos os elementos da tela inicial:
+/* Cubirds v25 — tela sempre em pé (manifest portrait, trava de
+   orientação quando o aparelho permite e aviso cobrindo tudo na
+   horizontal), na inicial e no jogo; animações de todos os elementos da tela inicial:
    borboleta e libélula batendo as asas, abelha em voo maior, nuvens
    derivando, árvores e gramas balançando, além dos personagens; tela inicial e insetos pousados como aprovados na v21;
    Pangolin em caixa alta em todo o jogo; dentro dele sem nome dos pássaros nem frações de
@@ -8,7 +10,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 24;
+  var VERSAO = 25;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -505,6 +507,11 @@
       /app\.js\?v=(\d+)/.exec(String(html || ''));
     return m ? parseInt(m[1], 10) : 0;
   }
+  /* Horizontal de celular: largura maior que a altura e altura curta.
+     Tela grande deitada (computador) não é bloqueada. */
+  function ehHorizontal(largura, altura) {
+    return largura > altura && altura <= 600;
+  }
   function deveAtualizar(atual, remota, jaTentou) {
     return remota > atual && Number(jaTentou || 0) !== remota;
   }
@@ -583,6 +590,7 @@
       decidirBando: decidirBando, decidirMaoVazia: decidirMaoVazia,
       aplicarAcao: aplicarAcao, escolherAcaoBot: escolherAcaoBot, sairDoJogo: sairDoJogo,
       versaoDoHtml: versaoDoHtml, deveAtualizar: deveAtualizar,
+      ehHorizontal: ehHorizontal,
       agruparConsecutivas: agruparConsecutivas,
       movimentosEntre: movimentosEntre,
       normalizarPartidaSalva: normalizarPartidaSalva,
@@ -624,6 +632,25 @@
     clearTimeout(ui.toastTimer);
     ui.toastTimer = setTimeout(function () { $toast.classList.remove('mostrar'); }, 3200);
   }
+  /* Tela sempre em pé: tenta travar a orientação (vale no web app
+     instalado onde o aparelho permite; no iPhone a trava não existe,
+     então o aviso .aviso-horizontal cobre a tela na horizontal). */
+  function atualizarOrientacao() {
+    document.body.classList.toggle('horizontal',
+      ehHorizontal(window.innerWidth, window.innerHeight));
+  }
+  function travarVertical() {
+    try {
+      var o = window.screen && screen.orientation;
+      if (o && o.lock) {
+        var p = o.lock('portrait');
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) {}
+  }
+  window.addEventListener('resize', atualizarOrientacao);
+  window.addEventListener('orientationchange', atualizarOrientacao);
+  document.addEventListener('pointerdown', travarVertical);
   /* Atualização automática: o GitHub Pages manda cache de 10 minutos e o
      web app instalado no iPhone pode reabrir a página antiga da memória.
      Por isso a versão nova é procurada sem cache ao abrir/voltar ao app e
@@ -2049,6 +2076,8 @@
     ui.conexao = 'fechada';
   }
 
+  atualizarOrientacao();
+  travarVertical();
   renderInicio();
   registrarAtualizacaoAutomatica();
 })();
