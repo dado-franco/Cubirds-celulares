@@ -1,8 +1,8 @@
-/* Cubirds v19 — atualização automática do web app.
+/* Cubirds v20 — atualização automática do web app.
    Network-first: com internet, sempre busca a versão nova no servidor;
    o cache só entra como reserva quando está sem internet. */
 'use strict';
-var CACHE = 'cubirds-v19';
+var CACHE = 'cubirds-v20';
 
 self.addEventListener('install', function (event) {
   event.waitUntil(self.skipWaiting());

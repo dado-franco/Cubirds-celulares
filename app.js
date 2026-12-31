@@ -1,4 +1,4 @@
-/* Cubirds v19 — tela inicial com insetos pousados e distribuída, céu até o topo;
+/* Cubirds v20 — tela inicial no meio-termo (nem atarracada no topo, nem baixa demais);
    Pangolin em caixa alta em todo o jogo; dentro dele sem nome dos pássaros nem frações de
    coleção; contagem de cartas no círculo do avatar, comprar/descarte
    legíveis e tela cabendo até 5 jogadores.
@@ -6,7 +6,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 19;
+  var VERSAO = 20;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
