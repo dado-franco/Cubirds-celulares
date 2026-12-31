@@ -1,5 +1,7 @@
-/* Cubirds v36 — barra da sua vez cinza, com o "é a sua vez"
-   maior em vermelho piscando; v35 — sair só com a portinha e o SAIR, um pouco maior,
+/* Cubirds v37 — animações uma etapa de cada vez, na sequência do
+   jogo, sem voos simultâneos para lugares diferentes; v36 — barra da
+   sua vez cinza, com o "é a sua vez" maior em vermelho piscando;
+   v35 — sair só com a portinha e o SAIR, um pouco maior,
    mesmo estilo de placa na rodada e botão único de placar e convite;
    v33 — carta ampliada em alta qualidade (900×1257, das artes
    originais) com descrição embaixo, na mão, na mesa e na coleção;
@@ -16,7 +18,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 36;
+  var VERSAO = 37;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -196,8 +198,10 @@
         } else cerca.push(carta);
       }
     });
-    var maos = {}, colecoes = {};
-    estado.jogadores.forEach(function (j) { maos[j.id] = []; colecoes[j.id] = []; });
+    var maos = {}, colecoes = {}, vitorias = {};
+    estado.jogadores.forEach(function (j) {
+      maos[j.id] = []; colecoes[j.id] = []; vitorias[j.id] = 0;
+    });
     estado.jogadores.forEach(function (j) {
       for (var i = 0; i < 8; i++) maos[j.id].push(monte.pop());
       colecoes[j.id].push(monte.pop());
@@ -205,6 +209,7 @@
     return {
       rodada: 1, turnoId: estado.anfitriaoId, etapa: 'jogar', vencedorId: null,
       monte: monte, descarte: [], cercas: cercas, maos: maos, colecoes: colecoes,
+      vitorias: vitorias,
       cercadasNaJogada: 0,
       mensagem: 'Vez de ' + nomeDoJogador(estado, estado.anfitriaoId) + '.'
     };
@@ -260,6 +265,83 @@
     });
     return locais;
   }
+  /* Sequência das animações, na ordem em que as coisas acontecem no
+     jogo. Cada grupo é uma etapa só: a próxima etapa só começa quando
+     a anterior termina, então nunca há voos ao mesmo tempo para
+     lugares diferentes. Cartas da mesma etapa (a espécie jogada, as
+     cercadas pegas, as compradas) viajam juntas, como um gesto só.
+     Na distribuição inicial tudo sai do monte: primeiro as cercas da
+     mesa, cerca por cerca, depois a mão de quem está vendo, a coleção
+     dela e só então os outros jogadores. Numa jogada: primeiro a
+     espécie entra na cerca, depois as cercadas vão para a mão de quem
+     cercou e por último o monte repõe a cerca. No bando: primeiro
+     guarda na coleção, depois o resto vai para o descarte. Na nova
+     rodada: primeiro as mãos vão para o descarte, depois o monte
+     distribui as mãos novas. */
+  function sequenciaAnimacoes(movimentos, meuId) {
+    var lista = (movimentos || []).map(function (m, i) {
+      return { carta: m.carta, de: m.de, para: m.para, ordemOriginal: i };
+    });
+    if (!lista.length) return [];
+    var inicial = lista.every(function (m) { return m.de === 'monte'; });
+    var novaRodada = !inicial &&
+      lista.some(function (m) {
+        return m.de.indexOf('mao:') === 0 && m.para === 'descarte';
+      }) &&
+      lista.some(function (m) {
+        return m.de === 'monte' && m.para.indexOf('mao:') === 0;
+      }) &&
+      !lista.some(function (m) {
+        return m.de.indexOf('mao:') === 0 && m.para.indexOf('cerca:') === 0;
+      });
+    function etapa(m) {
+      var deMao = m.de.indexOf('mao:') === 0;
+      var paraMao = m.para.indexOf('mao:') === 0;
+      var deCerca = m.de.indexOf('cerca:') === 0;
+      var paraCerca = m.para.indexOf('cerca:') === 0;
+      var paraColecao = m.para.indexOf('colecao:') === 0;
+      if (inicial) {
+        if (paraCerca) return [10 + Number(m.para.split(':')[1] || 0), m.para];
+        if (meuId && m.para === 'mao:' + meuId) return [20, m.para];
+        if (meuId && m.para === 'colecao:' + meuId) return [21, m.para];
+        return [30, 'jogador:' + m.para.split(':')[1]];
+      }
+      if (novaRodada && m.para === 'descarte') {
+        return [10, 'descarte:' + m.de.split(':')[1]];
+      }
+      if (deMao && paraCerca) return [10, m.de + '>' + m.para];
+      if (deCerca && paraMao) return [20, m.de + '>' + m.para];
+      if (m.de === 'descarte' && m.para === 'monte') return [25, 'descarte>monte'];
+      if (m.de === 'monte' && paraCerca) return [30, m.para];
+      if (deMao && paraColecao) return [40, m.de + '>' + m.para];
+      if ((deMao || m.de.indexOf('colecao:') === 0) && m.para === 'descarte') {
+        return [50, 'descarte:' + m.de.split(':')[1]];
+      }
+      if (m.de === 'monte' && paraMao) {
+        return [meuId && m.para === 'mao:' + meuId ? 60 : 61, m.para];
+      }
+      if (m.de === 'monte' && paraColecao) return [62, m.para];
+      return [70, m.de + '>' + m.para];
+    }
+    lista.forEach(function (m) {
+      var e = etapa(m); m.etapa = e[0]; m.chaveEtapa = e[1];
+    });
+    lista.sort(function (a, b) {
+      return a.etapa - b.etapa || a.ordemOriginal - b.ordemOriginal;
+    });
+    var grupos = [];
+    lista.forEach(function (m) {
+      var ultimo = grupos[grupos.length - 1];
+      var movimento = { carta: m.carta, de: m.de, para: m.para };
+      if (ultimo && ultimo.chave === m.chaveEtapa && ultimo.etapa === m.etapa) {
+        ultimo.movimentos.push(movimento);
+      } else {
+        grupos.push({ chave: m.chaveEtapa, etapa: m.etapa,
+          movimentos: [movimento] });
+      }
+    });
+    return grupos;
+  }
   function movimentosEntre(antes, depois) {
     if (!depois) return [];
     var de = locaisDasCartas(antes), para = locaisDasCartas(depois);
@@ -270,17 +352,11 @@
         movimentos.push({ carta: carta, de: origem, para: para[carta] });
       }
     });
-    function prioridade(m) {
-      if (m.para.indexOf('cerca:') === 0) return 0;
-      if (m.de.indexOf('cerca:') === 0) return 1;
-      if (m.para.indexOf('colecao:') === 0) return 2;
-      if (m.de === 'monte') return 3;
-      if (m.para === 'descarte') return 4;
-      return 5;
-    }
-    return movimentos.sort(function (a, b) {
-      return prioridade(a) - prioridade(b);
+    var ordenados = [];
+    sequenciaAnimacoes(movimentos, null).forEach(function (grupo) {
+      grupo.movimentos.forEach(function (m) { ordenados.push(m); });
     });
+    return ordenados;
   }
   function indicesCercados(cerca, especie, lado) {
     var iguais = [];
@@ -327,6 +403,10 @@
   function fecharTurno(estado) {
     var jogo = estado.jogo;
     if (venceu(jogo, jogo.turnoId)) {
+      if (jogo.etapa !== 'fim') {
+        jogo.vitorias = jogo.vitorias || {};
+        jogo.vitorias[jogo.turnoId] = (jogo.vitorias[jogo.turnoId] || 0) + 1;
+      }
       jogo.etapa = 'fim'; jogo.vencedorId = jogo.turnoId;
       jogo.mensagem = nomeDoJogador(estado, jogo.turnoId) + ' venceu a partida!';
       return;
@@ -443,6 +523,9 @@
     estado.jogadores.forEach(function (j) {
       jogo.maos[j.id] = comprarCartas(jogo, 8, rand);
     });
+    /* Quem esvaziou a mão ganhou a rodada: troféu no placar. */
+    jogo.vitorias = jogo.vitorias || {};
+    jogo.vitorias[jogadorId] = (jogo.vitorias[jogadorId] || 0) + 1;
     jogo.rodada++;
     jogo.mensagem = 'Nova rodada: todos receberam 8 cartas.';
     passarTurno(estado);
@@ -503,6 +586,12 @@
     removerJogador(estado, id);
     if (estado.jogo) {
       if (estado.jogadores.length < 2) {
+        if (estado.jogo.etapa !== 'fim' && estado.jogadores.length) {
+          estado.jogo.vitorias = estado.jogo.vitorias || {};
+          var vencedorSozinho = estado.jogadores[0].id;
+          estado.jogo.vitorias[vencedorSozinho] =
+            (estado.jogo.vitorias[vencedorSozinho] || 0) + 1;
+        }
         estado.jogo.etapa = 'fim';
         estado.jogo.vencedorId = estado.jogadores.length ? estado.jogadores[0].id : null;
         estado.jogo.mensagem = estado.jogadores.length
@@ -591,6 +680,11 @@
       if (!maos[id] || !colecoes[id]) return null;
     }
     if (Object.keys(vistas).length !== 110) return null;
+    var vitorias = {};
+    jogadores.forEach(function (j) {
+      var n = jogo.vitorias ? parseInt(jogo.vitorias[j.id], 10) : 0;
+      vitorias[j.id] = isFinite(n) ? Math.max(0, Math.min(999, n)) : 0;
+    });
     var etapas = ['jogar', 'comprar', 'bando', 'mao-vazia', 'fim'];
     var turnoId = jogadores.some(function (j) { return j.id === jogo.turnoId; })
       ? jogo.turnoId : jogadores[0].id;
@@ -601,6 +695,7 @@
       vencedorId: jogadores.some(function (j) { return j.id === jogo.vencedorId; })
         ? jogo.vencedorId : null,
       monte: monte, descarte: descarte, cercas: cercas, maos: maos, colecoes: colecoes,
+      vitorias: vitorias,
       cercadasNaJogada: Math.max(0, parseInt(jogo.cercadasNaJogada, 10) || 0),
       mensagem: String(jogo.mensagem || '').slice(0, 140)
     };
@@ -642,6 +737,7 @@
       ehHorizontal: ehHorizontal,
       agruparConsecutivas: agruparConsecutivas,
       movimentosEntre: movimentosEntre,
+      sequenciaAnimacoes: sequenciaAnimacoes,
       normalizarPartidaSalva: normalizarPartidaSalva,
       montarPartidaSalva: montarPartidaSalva
     };
@@ -662,7 +758,8 @@
     selecionada: null, pendente: null, intencaoSeq: 0, aguardandoAcao: false,
     intencoesVistas: {}, botChave: '', botTimer: null, testeIds: null,
     menuAberto: false, menuSecao: 'placar', cartaAmpliada: null, ultimoJogo: null,
-    ultimoMeuId: null, suprimirAnimacao: {}, arrasto: null
+    ultimoMeuId: null, suprimirAnimacao: {}, arrasto: null,
+    animacaoToken: 0, animacaoTimers: [], encaixeAte: 0
   };
   try { ui.apelido = localStorage.getItem('cubirds-apelido') || '';
     ui.personagem = personagemValido(localStorage.getItem('cubirds-personagem')); } catch (e) {}
@@ -1255,31 +1352,32 @@
       '</div></div></div>';
   }
 
-  /* Menu do logo: placar e convite não cabem mais na tela do jogo, então
-     moram aqui, como no Odin. */
+  /* Menu do logo: placar e convite não cabem mais na tela do jogo,
+     então moram aqui, como no Odin. Título de cada parte, avatar
+     animado de cada jogador e os troféus das rodadas ganhas, sem
+     selo de você, anfitrião ou vez. No convite só o código, sem
+     copiar; embaixo só o Fechar, sem sair. */
   function menuHtml(jogo, eu) {
     if (!ui.menuAberto) return '';
     var linhas = ui.estado.jogadores.map(function (j) {
-      return '<div class="placar-linha' + (jogo.turnoId === j.id ? ' vez' : '') + '">' +
-        personagemParadoHtml(j.personagem) +
+      var trofeus = (jogo.vitorias && jogo.vitorias[j.id]) || 0;
+      return '<div class="placar-linha">' +
+        personagemAnimadoHtml(personagemPorId(j.personagem)) +
         '<div class="placar-dados"><div class="placar-nome">' + esc(j.nome) +
-        (j.id === eu.id ? ' <span class="selo voce">você</span>' : '') +
-        (j.id === ui.estado.anfitriaoId ? ' <span class="selo">anfitrião</span>' : '') +
-        (jogo.turnoId === j.id ? ' <span class="selo vez-selo">vez</span>' : '') +
         '</div><div class="chips-colecao">' + colecaoResumoHtml(jogo.colecoes[j.id]) +
         '</div></div><div class="placar-numeros">' +
+        '<span class="placar-trofeus" title="Rodadas ganhas" ' +
+        'aria-label="' + trofeus + ' rodadas ganhas">🏆 ' + trofeus + '</span>' +
         cartasNaMaoHtml((jogo.maos[j.id] || []).length) + '</div></div>';
     }).join('');
     return '<div class="menu-fundo" id="menu-fundo"><div class="menu-jogo" role="dialog" aria-modal="true">' +
-      logoHtml() + '<h2 id="menu-placar">Placar</h2><div class="placar">' + linhas + '</div>' +
+      logoHtml() + '<h2 id="menu-placar">Placar e convite</h2>' +
+      '<div class="placar-cabecalho"><span></span><span>Jogador</span>' +
+      '<span>🏆 Rodadas ganhas</span></div>' +
+      '<div class="placar">' + linhas + '</div>' +
       '<h2 id="menu-convite">Convite</h2><p class="menu-codigo">Código da sala: <b>' +
       esc(ui.estado.codigo) + '</b></p>' +
-      '<div class="acoes-duplas">' +
-      '<button class="btn-secundario" id="menu-copiar-codigo">Copiar código</button>' +
-      '<button class="btn-secundario" id="menu-copiar-link">Copiar convite</button></div>' +
-      '<div class="acoes-duplas menu-acoes">' +
-      '<button class="btn-secundario" id="menu-fechar">Fechar</button>' +
-      '<button class="btn-sair" id="menu-sair">Sair da sala</button></div>' +
+      '<button class="btn-secundario menu-fechar" id="menu-fechar">Fechar</button>' +
       '</div></div>';
   }
   /* v33 — ampliar em alta qualidade: a arte comum das cartas tem
@@ -1346,8 +1444,9 @@
   /* Retângulos da tela antes/depois da troca de estado, para as cartas
      voarem de onde saíram para onde chegaram. */
   function capturarRetangulos() {
-    var r = { cartas: {}, maoEspecies: {}, colecaoEspecies: {}, jogadores: {},
-      pilhas: {}, mao: null, colecao: null };
+    var r = { cartas: {}, maoEspecies: {}, colecaoEspecies: {},
+      colecaoJogadores: {}, jogadores: {}, pilhas: {}, mao: null,
+      colecao: null, logo: null };
     function guardar(el) { return el ? el.getBoundingClientRect() : null; }
     Array.prototype.forEach.call(document.querySelectorAll('.pilha-cerca'), function (el) {
       var rect = guardar(el);
@@ -1357,12 +1456,17 @@
       r.maoEspecies[el.dataset.especie] = guardar(el);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.carta-colecao'), function (el) {
+      r.colecaoJogadores[el.dataset.dono + ':' + el.dataset.especie] = guardar(el);
       if (!el.dataset.dono || el.dataset.dono === ui.meuId) {
         r.colecaoEspecies[el.dataset.especie] = guardar(el);
       }
     });
+    /* O oponente é o avatar compacto dele, no alto à esquerda da
+       coluna dele — não o bloco inteiro. Carta que vem dele desce
+       daí para a mesa; carta que vai para ele sobe de volta para lá. */
     Array.prototype.forEach.call(document.querySelectorAll('.adversario'), function (el) {
-      r.jogadores[el.dataset.jogador] = guardar(el);
+      r.jogadores[el.dataset.jogador] =
+        guardar(el.querySelector('.oponente-compacto')) || guardar(el);
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-pilha]'), function (el) {
       r.pilhas[el.dataset.pilha] = guardar(el);
@@ -1386,54 +1490,212 @@
     if (local.indexOf('colecao:') === 0) {
       return id === ui.meuId
         ? (rects.colecaoEspecies[especie] || rects.colecao)
-        : (rects.jogadores[id] || null);
+        : (rects.colecaoJogadores[id + ':' + especie] ||
+           rects.jogadores[id] || null);
     }
     return null;
+  }
+  /* Elementos que só aparecem quando a carta chega: sem isso a tela
+     nova já mostrava todas as cartas no destino e os voos passavam
+     por cima delas, como se tudo já estivesse lá. Na distribuição
+     inicial a mesa e a mão começam vazias e vão enchendo na ordem. */
+  function elementosDaChegada(m) {
+    var elementos = [], especie = especieDaCarta(m.carta), el;
+    function juntar(no) {
+      if (no && elementos.indexOf(no) < 0) elementos.push(no);
+    }
+    if (m.para.indexOf('cerca:') === 0) {
+      var cerca = m.para.split(':')[1];
+      el = document.querySelector('.pilha-cerca[data-cerca="' + cerca +
+        '"] [data-carta="' + m.carta + '"]');
+      juntar(el);
+      var pilha = document.querySelector('.pilha-cerca[data-cerca="' + cerca +
+        '"][data-especie="' + especie + '"]');
+      if (pilha) juntar(pilha.querySelector('.pilha-contador'));
+    } else if (m.para === 'mao:' + ui.meuId) {
+      el = document.querySelector('.grupo-mao[data-especie="' + especie +
+        '"] [data-carta="' + m.carta + '"]');
+      juntar(el);
+      var grupo = document.querySelector(
+        '.grupo-mao[data-especie="' + especie + '"]');
+      if (grupo) juntar(grupo.querySelector('.contador-mao'));
+    } else if (m.para.indexOf('colecao:') === 0) {
+      juntar(document.querySelector('.carta-colecao[data-dono="' +
+        m.para.split(':')[1] + '"][data-especie="' + especie + '"]'));
+    } else if (m.para.indexOf('mao:') === 0) {
+      juntar(document.querySelector('.adversario[data-jogador="' +
+        m.para.split(':')[1] + '"] .oponente-contagem'));
+    } else if (m.para === 'monte' || m.para === 'descarte') {
+      var pilhaTopo = document.querySelector('[data-pilha="' + m.para + '"]');
+      if (pilhaTopo) {
+        juntar(pilhaTopo.querySelector('.pilha-cartas'));
+        juntar(pilhaTopo.querySelector('b'));
+      }
+    }
+    return elementos;
+  }
+  /* Fila de animações: uma etapa de cada vez, na sequência do jogo
+     (sequenciaAnimacoes). A etapa seguinte só começa depois que a
+     anterior pousa, revela o destino e dá uma pequena pausa. Uma
+     sequência nova cancela a anterior para nunca sobrepor voos. */
+  function cancelarAnimacoes() {
+    ui.animacaoToken = (ui.animacaoToken || 0) + 1;
+    (ui.animacaoTimers || []).forEach(function (t) { clearTimeout(t); });
+    ui.animacaoTimers = [];
+    Array.prototype.forEach.call(document.querySelectorAll('.carta-voando'),
+      function (el) { el.remove(); });
+    Array.prototype.forEach.call(document.querySelectorAll('.chegada-oculta'),
+      function (el) { el.classList.remove('chegada-oculta'); });
+    document.body.classList.remove('animando-sequencia');
   }
   function animarMovimentos(movimentos, rectsAntes) {
     if (!movimentos || !movimentos.length || !rectsAntes) return;
     if (document.hidden) return;
+    cancelarAnimacoes();
+    var token = ui.animacaoToken;
     var rectsDepois = capturarRetangulos();
     var agora = Date.now();
-    var lista = movimentos.filter(function (m) {
-      /* Carta arrastada pela própria pessoa já chegou na mão dela: não voa de novo. */
-      return !(ui.suprimirAnimacao[m.carta] && agora - ui.suprimirAnimacao[m.carta] < 8000);
-    }).slice(0, 24);
-    lista.forEach(function (m, i) {
-      var de = retanguloDoLocal(m.de, m.carta, rectsAntes) ||
-        rectsAntes.pilhas.monte || rectsAntes.logo || rectsAntes.mao;
-      var para = retanguloDoLocal(m.para, m.carta, rectsDepois) ||
-        rectsDepois.pilhas.monte || rectsDepois.mao;
-      if (!de || !para) return;
-      var largura = Math.max(34, Math.min(62, para.width || 54));
-      var altura = largura / 0.716;
-      var x0 = de.left + de.width / 2 - largura / 2;
-      var y0 = de.top + de.height / 2 - altura / 2;
-      var x1 = para.left + para.width / 2 - largura / 2;
-      var y1 = para.top + para.height / 2 - altura / 2;
-      if (Math.abs(x1 - x0) < 4 && Math.abs(y1 - y0) < 4) return;
-      /* Compra do oponente mostra o verso: a carta dele é segredo. */
-      var mostrar = (m.de === 'monte' && m.para.indexOf('mao:') === 0 &&
-        m.para !== 'mao:' + ui.meuId) ? 'verso' : m.carta;
-      var clone = document.createElement('div');
-      clone.className = 'carta-voando';
-      clone.innerHTML = cartaImg(mostrar, '');
-      clone.style.width = largura + 'px';
-      clone.style.height = altura + 'px';
-      clone.style.left = x0 + 'px';
-      clone.style.top = y0 + 'px';
-      document.body.appendChild(clone);
-      var atraso = Math.min(i * 70, 980);
-      requestAnimationFrame(function () {
-        clone.style.transitionDelay = atraso + 'ms';
-        clone.style.transform = 'translate(' + (x1 - x0) + 'px,' + (y1 - y0) +
-          'px) rotate(' + (i % 2 ? 2 : -2) + 'deg)';
-      });
-      setTimeout(function () {
-        clone.style.opacity = '0';
-        setTimeout(function () { clone.remove(); }, 220);
-      }, atraso + 860);
+    /* Carta arrastada pela própria pessoa já chegou na mão dela e deu
+       a balançadinha no encaixe: ela não voa de novo, mas a etapa
+       dela continua sendo a primeira — as outras só começam depois. */
+    var lista = movimentos.map(function (m) {
+      return { carta: m.carta, de: m.de, para: m.para,
+        semVoo: !!(ui.suprimirAnimacao[m.carta] &&
+          agora - ui.suprimirAnimacao[m.carta] < 8000) };
     });
+    var semVoo = {};
+    lista.forEach(function (m) { if (m.semVoo) semVoo[m.carta] = true; });
+    var grupos = sequenciaAnimacoes(lista, ui.meuId);
+    if (!grupos.length) return;
+    /* A folha de decisão (comprar, bando) espera a sequência acabar:
+       ela não aparece por cima da carta ainda voando. */
+    document.body.classList.add('animando-sequencia');
+    grupos.forEach(function (grupo) {
+      grupo.elementos = [];
+      grupo.movimentos.forEach(function (m) {
+        m.semVoo = !!semVoo[m.carta];
+        elementosDaChegada(m).forEach(function (el) {
+          if (grupo.elementos.indexOf(el) < 0) grupo.elementos.push(el);
+          el.classList.add('chegada-oculta');
+        });
+      });
+    });
+    /* Com muitas etapas (distribuição inicial) cada voo é mais curto
+       para a sequência inteira não demorar; com poucas, o voo fica
+       mais lento e legível, como Eduardo pediu. */
+    var duracaoVoo = grupos.length > 4 ? 430 : grupos.length > 2 ? 560 : 680;
+    var pausa = 90;
+    function agendar(fn, ms) {
+      var t = setTimeout(function () {
+        if (token === ui.animacaoToken) fn();
+      }, ms);
+      ui.animacaoTimers.push(t);
+    }
+    function revelar(grupo) {
+      grupo.elementos.forEach(function (el) {
+        el.classList.remove('chegada-oculta');
+      });
+    }
+    function executarGrupo(indice) {
+      if (indice >= grupos.length) {
+        document.body.classList.remove('animando-sequencia');
+        return;
+      }
+      var grupo = grupos[indice];
+      var voos = grupo.movimentos.filter(function (m) { return !m.semVoo; });
+      var ehJogada = grupo.movimentos.some(function (m) {
+        return m.de.indexOf('mao:') === 0 && m.para.indexOf('cerca:') === 0;
+      });
+      if (!voos.length) {
+        /* Só a balançadinha do encaixe: espera ela terminar. */
+        var espera = Math.max(120, (ui.encaixeAte || 0) - Date.now());
+        agendar(function () {
+          revelar(grupo);
+          agendar(function () { executarGrupo(indice + 1); }, pausa);
+        }, espera);
+        return;
+      }
+      var mesmoDestino = voos.every(function (m) {
+        return m.para === voos[0].para;
+      });
+      var atrasoEntre = voos.length > 1
+        ? Math.min(45, 180 / (voos.length - 1)) : 0;
+      var clones = [];
+      voos.forEach(function (m, i) {
+        var de = retanguloDoLocal(m.de, m.carta, rectsAntes) ||
+          retanguloDoLocal(m.de, m.carta, rectsDepois) ||
+          rectsDepois.pilhas.monte || rectsDepois.logo || rectsDepois.mao;
+        var para = retanguloDoLocal(m.para, m.carta, rectsDepois) ||
+          retanguloDoLocal(m.para, m.carta, rectsAntes) ||
+          rectsDepois.pilhas.monte || rectsDepois.mao;
+        if (!de || !para) return;
+        var largura = Math.max(34, Math.min(62, para.width || 54));
+        var altura = largura / 0.716;
+        var leque = mesmoDestino ? (i - (voos.length - 1) / 2) * 5 : 0;
+        var x0 = de.left + de.width / 2 - largura / 2 + leque;
+        var y0 = de.top + de.height / 2 - altura / 2;
+        var x1 = para.left + para.width / 2 - largura / 2 + leque;
+        var y1 = para.top + para.height / 2 - altura / 2;
+        if (Math.abs(x1 - x0) < 4 && Math.abs(y1 - y0) < 4) return;
+        /* Carta que sai do monte para a mão do oponente, ou da mão
+           dele para o descarte, mostra o verso: a mão dele é segredo. */
+        var mostrar = ((m.de === 'monte' &&
+            m.para.indexOf('mao:') === 0 && m.para !== 'mao:' + ui.meuId) ||
+          (m.de.indexOf('mao:') === 0 && m.de !== 'mao:' + ui.meuId &&
+            m.para === 'descarte')) ? 'verso' : m.carta;
+        var clone = document.createElement('div');
+        clone.className = 'carta-voando';
+        clone.innerHTML = cartaImg(mostrar, '');
+        clone.style.width = largura + 'px';
+        clone.style.height = altura + 'px';
+        clone.style.left = x0 + 'px';
+        clone.style.top = y0 + 'px';
+        clone.style.setProperty('--duracao-voo', duracaoVoo + 'ms');
+        clone.dataset.x1 = x1;
+        clone.dataset.y1 = y1;
+        document.body.appendChild(clone);
+        clones.push(clone);
+        var atraso = i * atrasoEntre;
+        requestAnimationFrame(function () {
+          if (token !== ui.animacaoToken) return;
+          clone.style.transitionDelay = atraso + 'ms';
+          clone.style.transform = 'translate(' + (x1 - x0) + 'px,' +
+            (y1 - y0) + 'px) rotate(' + (i % 2 ? 2 : -2) + 'deg)';
+        });
+      });
+      var tempoVoo = duracaoVoo + atrasoEntre * Math.max(0, voos.length - 1);
+      var tempoBalanco = ehJogada ? 340 : 0;
+      if (ehJogada) {
+        /* Pousou na cerca: uma balançadinha no lugar antes da próxima
+           etapa, igual ao encaixe da carta arrastada. */
+        agendar(function () {
+          clones.forEach(function (clone) {
+            clone.style.transition = 'none';
+            clone.style.transitionDelay = '0ms';
+            clone.style.left = clone.dataset.x1 + 'px';
+            clone.style.top = clone.dataset.y1 + 'px';
+            clone.style.transform = 'none';
+            clone.classList.add('balancando');
+          });
+        }, tempoVoo);
+      }
+      agendar(function () {
+        revelar(grupo);
+        clones.forEach(function (clone) {
+          clone.style.opacity = '0';
+          agendar(function () { clone.remove(); }, 200);
+        });
+        agendar(function () { executarGrupo(indice + 1); }, pausa);
+      }, tempoVoo + tempoBalanco);
+    }
+    var atrasoInicial = Math.max(0, (ui.encaixeAte || 0) - Date.now());
+    if (atrasoInicial > 0 && grupos[0].movimentos.some(function (m) {
+      return m.semVoo;
+    })) {
+      agendar(function () { executarGrupo(0); }, atrasoInicial);
+    } else {
+      executarGrupo(0);
+    }
   }
   /* Arrastar a própria espécie até a ponta da cerca. Enquanto arrasta,
      a ponta acende e as cartas que seriam cercadas sobem, igual à prévia
@@ -1550,10 +1812,21 @@
       if (ponta) {
         var rect = ponta.getBoundingClientRect();
         (a.cartas || []).forEach(function (c) { ui.suprimirAnimacao[c] = Date.now(); });
+        /* Encaixou: a carta pousa na ponta e dá uma balançadinha no
+           lugar. Essa é a animação dela; as outras (pegar as cercadas,
+           repor a cerca) só começam depois que ela termina. */
+        ui.encaixeAte = Date.now() + 760;
         clone.style.transition = 'transform .3s ease';
         clone.style.transform = 'translate3d(' + (rect.left + rect.width / 2 - 31) +
           'px,' + (rect.top + rect.height / 2 - 43) + 'px,0) rotate(0deg)';
-        setTimeout(function () { clone.remove(); }, 320);
+        setTimeout(function () {
+          clone.style.transition = 'none';
+          clone.style.left = (rect.left + rect.width / 2 - 31) + 'px';
+          clone.style.top = (rect.top + rect.height / 2 - 43) + 'px';
+          clone.style.transform = 'none';
+          clone.classList.add('balancando');
+        }, 310);
+        setTimeout(function () { clone.remove(); }, 760);
         enviarAcao({ tipo: 'jogar', especie: a.especie,
           cerca: Number(ponta.dataset.cerca), lado: ponta.dataset.lado });
       } else {
@@ -1705,7 +1978,8 @@
               '<span class="pilha-cerca-cartas" aria-hidden="true">' +
               pilha.cartas.slice(-3).map(function (carta, j, cartas) {
                 var recuo = (cartas.length - 1 - j) * 3;
-                return '<span style="transform:translate(-' + recuo + 'px,-' +
+                return '<span data-carta="' + carta +
+                  '" style="transform:translate(-' + recuo + 'px,-' +
                   recuo + 'px);z-index:' + j + '">' + cartaImg(carta, '') + '</span>';
               }).join('') + '</span>' +
               (pilha.cartas.length > 1
@@ -1728,7 +2002,8 @@
             (minhaVez ? 'Toque para selecionar · segure para ampliar'
               : 'Segure para ampliar') + '">' +
             '<span class="pilha-mao">' + g.cartas.slice(0, 3).map(function (carta, i, cartas) {
-              return '<span style="left:' + (i * 5) + 'px;top:' + (i * 2) + 'px;z-index:' + i + '">' +
+              return '<span data-carta="' + carta + '" style="left:' + (i * 5) +
+                'px;top:' + (i * 2) + 'px;z-index:' + i + '">' +
                 cartaImg(carta, '') +
                 (i === cartas.length - 1 && g.cartas.length > 1
                   ? '<b class="contador-mao">' + g.cartas.length + '</b>' : '') +
@@ -1769,13 +2044,6 @@
       document.getElementById('menu-fundo').addEventListener('click', function (ev) {
         if (ev.target.id === 'menu-fundo') { ui.menuAberto = false; renderJogo(); }
       });
-      document.getElementById('menu-copiar-codigo').addEventListener('click', function () {
-        copiar(ui.estado.codigo, 'Código copiado.');
-      });
-      document.getElementById('menu-copiar-link').addEventListener('click', function () {
-        copiar(linkConvite(), 'Convite copiado.');
-      });
-      document.getElementById('menu-sair').addEventListener('click', sairDaSala);
     }
     Array.prototype.forEach.call(document.querySelectorAll('.pilha-cerca'), function (btn) {
       btn.addEventListener('pointerdown', carregarCartasAmpliadas);
