@@ -1,4 +1,5 @@
-/* Cubirds v25 — tela sempre em pé (manifest portrait, trava de
+/* Cubirds v26 — voltar da horizontal sem logo cortado nem faixa azul
+   embaixo (altura real medida no aparelho e tela fixa); v25 — tela sempre em pé (manifest portrait, trava de
    orientação quando o aparelho permite e aviso cobrindo tudo na
    horizontal), na inicial e no jogo; animações de todos os elementos da tela inicial:
    borboleta e libélula batendo as asas, abelha em voo maior, nuvens
@@ -10,7 +11,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 25;
+  var VERSAO = 26;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -639,6 +640,27 @@
     document.body.classList.toggle('horizontal',
       ehHorizontal(window.innerWidth, window.innerHeight));
   }
+  /* Altura real da tela: ao voltar da horizontal, o iPhone pode manter
+     por um instante a medida antiga (100dvh menor que a tela), o que
+     cortava o logo no topo e deixava faixa azul embaixo. Medimos a
+     altura de verdade, voltamos a rolagem para o topo e remedimos logo
+     depois do giro, quando a medida nova já assentou. O teclado não
+     encolhe a tela: vale a maior medida entre janela e área visível. */
+  function ajustarAlturaReal() {
+    var visivel = window.visualViewport ? window.visualViewport.height : 0;
+    var altura = Math.max(window.innerHeight || 0, visivel || 0);
+    if (altura > 0) {
+      document.documentElement.style.setProperty('--altura-real', altura + 'px');
+    }
+    try { window.scrollTo(0, 0); } catch (e) {}
+    atualizarOrientacao();
+  }
+  function reajustarAposGiro() {
+    ajustarAlturaReal();
+    [60, 180, 400, 800].forEach(function (ms) {
+      setTimeout(ajustarAlturaReal, ms);
+    });
+  }
   function travarVertical() {
     try {
       var o = window.screen && screen.orientation;
@@ -648,8 +670,12 @@
       }
     } catch (e) {}
   }
-  window.addEventListener('resize', atualizarOrientacao);
-  window.addEventListener('orientationchange', atualizarOrientacao);
+  window.addEventListener('resize', ajustarAlturaReal);
+  window.addEventListener('orientationchange', reajustarAposGiro);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', ajustarAlturaReal);
+    window.visualViewport.addEventListener('scroll', ajustarAlturaReal);
+  }
   document.addEventListener('pointerdown', travarVertical);
   /* Atualização automática: o GitHub Pages manda cache de 10 minutos e o
      web app instalado no iPhone pode reabrir a página antiga da memória.
@@ -2076,7 +2102,7 @@
     ui.conexao = 'fechada';
   }
 
-  atualizarOrientacao();
+  ajustarAlturaReal();
   travarVertical();
   renderInicio();
   registrarAtualizacaoAutomatica();
