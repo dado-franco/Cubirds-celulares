@@ -4,7 +4,7 @@
    A parte interna do jogo ainda é provisória: nenhuma regra aqui. */
 (function () {
   'use strict';
-  var VERSAO = 9;
+  var VERSAO = 10;
   var MAX_JOGADORES = 6;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -12,10 +12,10 @@
      azul, tucano verde sobre verde), entra outro tom da mesma cor. */
   var PERSONAGENS = [
     { id: 'flamingo', nome: 'Flamingo', cor: '#FA9EB9', check: '#222A30' },
-    { id: 'coruja', nome: 'Coruja', cor: '#6CC4D5', check: '#222A30' },
+    { id: 'coruja', nome: 'Coruja', cor: '#0053A1', check: '#FDFDFD' },
     { id: 'tucano', nome: 'Tucano', cor: '#005F45', check: '#FDFDFD' },
     { id: 'arara', nome: 'Arara', cor: '#E5370E', check: '#FDFDFD' },
-    { id: 'pato', nome: 'Pato', cor: '#C3A776', check: '#222A30' },
+    { id: 'pato', nome: 'Pato', cor: '#8C6D3F', check: '#FDFDFD' },
     { id: 'magpie', nome: 'Magpie', cor: '#4A4968', check: '#FDFDFD' },
     { id: 'warbler', nome: 'Warbler', cor: '#C3A776', check: '#222A30' },
     { id: 'robin', nome: 'Robin', cor: '#EE691E', check: '#FDFDFD' }
