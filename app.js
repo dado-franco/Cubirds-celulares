@@ -11,7 +11,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 26;
+  var VERSAO = 27;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -1118,11 +1118,17 @@
     id = personagemValido(id);
     return PERSONAGENS.filter(function (p) { return p.id === id; })[0] || PERSONAGENS[0];
   }
-  /* Avatar com o nome dentro do círculo, embaixo, pequenininho. Para o
-     oponente, o simbolozinho de cartas com a quantidade também fica
-     dentro do círculo, no alto. */
+  /* v27 — avatar sem círculo e com fundo transparente: só corpo, detalhe
+     e cabeça, sem a camada de fundo. A contagem de cartas vira uma pílula
+     ao lado do personagem e o nome fica ao lado também, nada cobrindo o
+     personagem. */
+  function avatarLivreHtml(id) {
+    id = personagemValido(id);
+    return '<span class="avatar-livre">' + ['corpo', 'detalhe', 'cabeca'].map(
+      function (c) { return camada(id, c, ''); }).join('') + '</span>';
+  }
   function avatarComNomeHtml(jogador, qtdCartas) {
-    return '<span class="avatar-nome">' + personagemParadoHtml(jogador.personagem) +
+    return '<span class="avatar-nome">' + avatarLivreHtml(jogador.personagem) +
       (qtdCartas == null ? '' : '<span class="avatar-cartas">' +
         cartasNaMaoHtml(qtdCartas) + '</span>') +
       '<small>' + esc(jogador.nome) + '</small></span>';
@@ -1496,7 +1502,7 @@
         '<button id="status-placar">placar</button>' +
         '<button id="status-convite">convite</button></span>';
     }
-    var descarteTopo = jogo.descarte.length ? jogo.descarte[jogo.descarte.length - 1] : 'verso';
+    var descarteTopo = jogo.descarte.length ? jogo.descarte[jogo.descarte.length - 1] : null;
     $app.innerHTML = '<main class="tela-jogo">' +
        '<header class="jogo-topo">' +
         (ui.teste ? '<button class="alternar-jogador" id="alternar-jogador" aria-label="Alternar jogador">⇄ ' + esc(eu.nome) + '</button>' : '') +
@@ -1510,7 +1516,9 @@
             '<span class="pilha-cartas">' + cartaImg('verso', '') + '</span>' +
             '<small>↓ comprar</small><b>' + jogo.monte.length + '</b></div>' +
           '<div class="pilha pilha-descarte" data-pilha="descarte" title="Descarte">' +
-            '<span class="pilha-cartas">' + cartaImg(descarteTopo, '') + '</span>' +
+            (descarteTopo
+              ? '<span class="pilha-cartas">' + cartaImg(descarteTopo, '') + '</span>'
+              : '<span class="pilha-cartas pilha-vazia" aria-hidden="true">↺</span>') +
             '<small>descarte</small><b>' + jogo.descarte.length + '</b></div>' +
           '<button class="jogo-sair" id="sair">sair</button>' +
         '</div></header>' +
