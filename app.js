@@ -133,7 +133,7 @@
   function aCada(ms, fn) { ui.timers.push(setInterval(fn, ms)); }
 
   function logoHtml() {
-    var src = window.CUBIRDS_LOGO || 'logo-cubirds.png?v=1';
+    var src = window.CUBIRDS_LOGO || 'logo-cubirds.png?v=2';
     return '<div class="logo-topo"><img src="' + src + '" alt="CuBirds"></div>';
   }
 
