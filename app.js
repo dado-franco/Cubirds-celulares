@@ -1,10 +1,10 @@
-/* Cubirds v5 — tela inicial, salas com código de 3 letras e hall.
+/* Cubirds v6 — tela inicial, salas com código de 3 letras e hall.
    Mesmo esquema dos outros jogos: quem cria a sala é o anfitrião,
    os outros entram pelo código, ficam no hall e o anfitrião inicia.
    A parte interna do jogo ainda é provisória: nenhuma regra aqui. */
 (function () {
   'use strict';
-  var VERSAO = 5;
+  var VERSAO = 6;
   var MAX_JOGADORES = 6;
   var CODIGO_TESTE = 'XXX';
   var PERSONAGENS = [
@@ -80,6 +80,14 @@
     estado.fase = 'jogo';
     return { ok: true, estado: estado };
   }
+  function versaoDoHtml(html) {
+    var m = /name=["']cubirds-version["'][^>]*content=["'](\d+)["']/.exec(String(html || '')) ||
+      /app\.js\?v=(\d+)/.exec(String(html || ''));
+    return m ? parseInt(m[1], 10) : 0;
+  }
+  function deveAtualizar(atual, remota, jaTentou) {
+    return remota > atual && Number(jaTentou || 0) !== remota;
+  }
   function sanitizarEstado(e) {
     if (!e || !codigoValido(e.codigo) || !Array.isArray(e.jogadores)) return null;
     var jogadores = e.jogadores.filter(function (j) {
@@ -103,7 +111,8 @@
       normalizarCodigo: normalizarCodigo, codigoValido: codigoValido,
       gerarCodigo: gerarCodigo, novoEstado: novoEstado,
       adicionarJogador: adicionarJogador, removerJogador: removerJogador,
-      podeComecar: podeComecar, comecar: comecar, sanitizarEstado: sanitizarEstado
+      podeComecar: podeComecar, comecar: comecar, sanitizarEstado: sanitizarEstado,
+      versaoDoHtml: versaoDoHtml, deveAtualizar: deveAtualizar
     };
     return;
   }
@@ -117,7 +126,8 @@
     tela: 'inicio', apelido: '', personagem: 'flamingo', codigoDigitado: '',
     estado: null, meuId: null, conexao: 'fechada',
     cliente: null, topico: null, chave: null, timers: [],
-    ultimoEstadoEm: 0, entrouEm: 0, teste: false, toastTimer: null
+    ultimoEstadoEm: 0, entrouEm: 0, teste: false, toastTimer: null,
+    atualizacaoPendente: 0, recarregandoAtualizacao: false, verificandoAtualizacao: false
   };
   try { ui.apelido = localStorage.getItem('cubirds-apelido') || '';
     ui.personagem = personagemValido(localStorage.getItem('cubirds-personagem')); } catch (e) {}
@@ -135,6 +145,71 @@
     $toast.classList.add('mostrar');
     clearTimeout(ui.toastTimer);
     ui.toastTimer = setTimeout(function () { $toast.classList.remove('mostrar'); }, 3200);
+  }
+  /* Atualização automática: o GitHub Pages manda cache de 10 minutos e o
+     web app instalado no iPhone pode reabrir a página antiga da memória.
+     Por isso a versão nova é procurada sem cache ao abrir/voltar ao app e
+     um service worker network-first impede a página velha de ficar presa. */
+  function aplicarAtualizacao(versaoNova) {
+    if (ui.recarregandoAtualizacao) return;
+    if (ui.tela !== 'inicio' || ui.estado) {
+      ui.atualizacaoPendente = Math.max(ui.atualizacaoPendente, versaoNova || VERSAO + 1);
+      return;
+    }
+    ui.recarregandoAtualizacao = true;
+    try { sessionStorage.setItem('cubirds-atualizacao-tentada', String(versaoNova || '')); } catch (e) {}
+    var params = new URLSearchParams(location.search);
+    params.set('v', String(versaoNova || Date.now()));
+    location.replace(location.pathname + '?' + params.toString());
+  }
+  function verificarAtualizacao() {
+    if (PREVIA || ui.verificandoAtualizacao || ui.recarregandoAtualizacao ||
+        !window.fetch || location.protocol.indexOf('http') !== 0) return;
+    ui.verificandoAtualizacao = true;
+    fetch('index.html?verificar=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (html) {
+        var remota = versaoDoHtml(html), jaTentou = 0;
+        try { jaTentou = Number(sessionStorage.getItem('cubirds-atualizacao-tentada') || 0); } catch (e) {}
+        if (deveAtualizar(VERSAO, remota, jaTentou)) aplicarAtualizacao(remota);
+      })
+      .catch(function () {})
+      .then(function () { ui.verificandoAtualizacao = false; });
+  }
+  function registrarAtualizacaoAutomatica() {
+    if (PREVIA || location.protocol.indexOf('http') !== 0) return;
+    if ('serviceWorker' in navigator) {
+      var tinhaControlador = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        /* Na primeira instalação não recarrega: a página já é a nova.
+           Só recarrega quando um service worker novo assume o lugar do velho. */
+        if (tinhaControlador) aplicarAtualizacao(VERSAO + 1);
+        tinhaControlador = true;
+      });
+      navigator.serviceWorker.register('sw.js?v=' + VERSAO, { updateViaCache: 'none' })
+        .then(function (registro) {
+          function conferir() {
+            if (registro.update) registro.update().catch(function () {});
+            verificarAtualizacao();
+          }
+          conferir();
+          document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) conferir();
+          });
+          window.addEventListener('pageshow', conferir);
+          window.addEventListener('focus', conferir);
+          window.addEventListener('online', conferir);
+          setInterval(conferir, 60000);
+        })
+        .catch(function () { verificarAtualizacao(); });
+    } else {
+      verificarAtualizacao();
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) verificarAtualizacao();
+      });
+      window.addEventListener('pageshow', verificarAtualizacao);
+      setInterval(verificarAtualizacao, 60000);
+    }
   }
   function novoId() {
     var a = new Uint8Array(8);
@@ -254,6 +329,7 @@
 
   function renderInicio() {
     ui.tela = 'inicio';
+    if (ui.atualizacaoPendente > VERSAO) { aplicarAtualizacao(ui.atualizacaoPendente); return; }
     $app.innerHTML = '<main class="tela">' + elementosHtml() +
       '<section class="conteudo">' +
       (PREVIA ? '<p class="previaselo">PRÉVIA PARA APROVAÇÃO</p>' : '') +
@@ -704,4 +780,5 @@
   }
 
   renderInicio();
+  registrarAtualizacaoAutomatica();
 })();
