@@ -11,7 +11,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 30;
+  var VERSAO = 31;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -1579,7 +1579,12 @@
               '" style="margin-left:' + (i ? sobrepor : 0) + 'px;z-index:' + i +
               '" aria-label="Carta ×' + pilha.cartas.length +
               ' — toque para ampliar">' +
-              cartaImg(pilha.cartas[pilha.cartas.length - 1], '') +
+              '<span class="pilha-cerca-cartas" aria-hidden="true">' +
+              pilha.cartas.slice(-3).map(function (carta, j, cartas) {
+                var recuo = (cartas.length - 1 - j) * 3;
+                return '<span style="transform:translate(-' + recuo + 'px,-' +
+                  recuo + 'px);z-index:' + j + '">' + cartaImg(carta, '') + '</span>';
+              }).join('') + '</span>' +
               (pilha.cartas.length > 1
                 ? '<b class="pilha-contador">' + pilha.cartas.length + '</b>' : '') +
               '</button>';
@@ -1594,10 +1599,13 @@
             g.cartas.length >= g.especie.pequeno ? 'bando pequeno' : '';
           return '<button class="grupo-mao' + (ui.selecionada === g.especie.id ? ' sel' : '') +
             '" data-especie="' + g.especie.id + '" ' + (minhaVez ? '' : 'disabled') + '>' +
-            '<span class="pilha-mao">' + g.cartas.slice(0, 3).map(function (carta, i) {
+            '<span class="pilha-mao">' + g.cartas.slice(0, 3).map(function (carta, i, cartas) {
               return '<span style="left:' + (i * 5) + 'px;top:' + (i * 2) + 'px;z-index:' + i + '">' +
-                cartaImg(carta, '') + '</span>';
-            }).join('') + '</span><b>' + g.cartas.length + '</b><small>' +
+                cartaImg(carta, '') +
+                (i === cartas.length - 1 && g.cartas.length > 1
+                  ? '<b class="contador-mao">' + g.cartas.length + '</b>' : '') +
+                '</span>';
+            }).join('') + '</span><small>' +
             bando + '</small></button>';
         }).join('') + '</div></section>' +
       folhaDecisaoHtml(jogo) + menuHtml(jogo, eu) + cartaAmpliadaHtml() + '</main>';

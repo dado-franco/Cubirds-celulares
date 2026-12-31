@@ -1,8 +1,8 @@
-/* Cubirds v30 — atualização automática do web app.
+/* Cubirds v31 — atualização automática do web app.
    Network-first: com internet, sempre busca a versão nova no servidor;
    o cache só entra como reserva quando está sem internet. */
 'use strict';
-var CACHE = 'cubirds-v30';
+var CACHE = 'cubirds-v31';
 
 self.addEventListener('install', function (event) {
   event.waitUntil(self.skipWaiting());
