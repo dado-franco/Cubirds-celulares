@@ -4,7 +4,7 @@
    A parte interna do jogo ainda é provisória: nenhuma regra aqui. */
 (function () {
   'use strict';
-  var VERSAO = 3;
+  var VERSAO = 4;
   var MAX_JOGADORES = 6;
   var CODIGO_TESTE = 'XXX';
   var PERSONAGENS = [
