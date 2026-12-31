@@ -2,9 +2,58 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cubirds</title>
-<style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100dvh;margin:0;background:#eaf6fb;color:#17384a}main{text-align:center;padding:24px}h1{font-size:48px;margin:0 0 8px}p{margin:0}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6CC4D5">
+<title>CuBirds</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:linear-gradient(180deg,#6CC4D5 0%,#6CC4D5 45%,#CDE38D 100%);color:#222A30;min-height:100dvh;overscroll-behavior:none}
+#app{max-width:430px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) 18px max(14px,env(safe-area-inset-bottom))}
+.logo-topo{display:flex;justify-content:center;padding:8px 2px 4px}
+.logo-topo img{width:min(100%,382px);height:auto;display:block}
+h1{font-size:26px;margin:18px 0 4px;text-align:center}
+.sub{text-align:center;color:#4A4968;margin:0 0 18px;font-size:15px}
+.cartao{background:rgba(253,253,253,.92);border-radius:22px;padding:18px;box-shadow:0 10px 28px rgba(34,42,48,.18);margin-bottom:14px}
+label{display:block;font-weight:700;margin:0 0 8px}
+input{width:100%;font:inherit;font-size:18px;padding:14px 16px;border:2px solid #6CC4D5;border-radius:16px;background:#FDFDFD;color:#222A30;outline:none}
+input:focus{border-color:#0053A1}
+button{font:inherit;font-weight:800;border:0;border-radius:18px;padding:16px 18px;cursor:pointer;width:100%}
+button:disabled{opacity:.45;cursor:default}
+.btn-criar{background:linear-gradient(160deg,#005F45,#007578);color:#FDFDFD;font-size:19px;box-shadow:0 8px 20px rgba(0,95,69,.35)}
+.btn-entrar{background:linear-gradient(160deg,#EE691E,#F5B843);color:#222A30;font-size:18px}
+.btn-secundario{background:#FDFDFD;color:#0053A1;border:2px solid #6CC4D5}
+.btn-sair{background:transparent;color:#E5370E;border:2px solid rgba(229,55,14,.45)}
+.linha-codigo{display:grid;grid-template-columns:1fr 118px;gap:10px;align-items:stretch}
+#codigo{text-transform:uppercase;text-align:center;font-size:24px;font-weight:900;letter-spacing:.35em;padding-left:calc(16px + .35em)}
+.ou{text-align:center;color:#515F78;font-weight:700;margin:2px 0 14px}
+.rodape{margin-top:auto;text-align:center;color:#515F78;font-size:13px;padding-top:10px}
+.codigo-grande{text-align:center;font-size:56px;font-weight:900;letter-spacing:.28em;padding-left:.28em;margin:4px 0 2px;color:#0053A1}
+.codigo-legenda{text-align:center;color:#4A4968;margin:0 0 14px}
+.status{display:flex;align-items:center;gap:8px;justify-content:center;font-weight:700;color:#4A4968;margin:0 0 14px;font-size:14px}
+.ponto{width:11px;height:11px;border-radius:50%;background:#F5B843;flex:none}
+.ponto.ok{background:#5CBA2B}.ponto.erro{background:#E5370E}
+.jogadores{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.jogador{display:flex;align-items:center;gap:12px;background:#FDFDFD;border:2px solid #CDE38D;border-radius:18px;padding:10px 14px}
+.avatar{width:42px;height:42px;border-radius:50%;background:linear-gradient(160deg,#FA9EB9,#EE691E);color:#222A30;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px;flex:none}
+.jogador .nome{font-weight:800;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.selo{margin-left:auto;font-size:12px;font-weight:800;color:#0053A1;background:#6CC4D5;border-radius:999px;padding:4px 10px;flex:none}
+.selo.voce{color:#222A30;background:#F5B843}
+.aguardando{text-align:center;color:#515F78;margin:14px 0 0;font-size:14px}
+.acoes{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.acoes-duplas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#222A30;color:#FDFDFD;font-weight:700;padding:13px 20px;border-radius:16px;opacity:0;pointer-events:none;transition:.25s;max-width:calc(100vw - 36px);text-align:center;z-index:60}
+#toast.mostrar{opacity:1;transform:translateX(-50%) translateY(0)}
+.tremer{animation:tremer .35s}
+@keyframes tremer{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.previaselo{text-align:center;font-size:12px;font-weight:800;color:#222A30;margin:0 0 8px}
+@media (max-height:700px){.logo-topo img{width:min(84%,330px)}h1{margin-top:12px}.cartao{padding:14px}}
+</style>
 </head>
-<body><main><h1>Cubirds</h1><p>Em construção.</p></main></body>
+<body>
+<div id="app"></div>
+<div id="toast" role="status"></div>
+<script src="vendor/mqtt.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
 </html>
