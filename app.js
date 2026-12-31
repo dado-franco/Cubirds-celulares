@@ -1,4 +1,4 @@
-/* Cubirds v38 — é a sua vez em branco negrito com borda vermelha piscante, descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
+/* Cubirds v39 — bando pequeno ou grande em caixinha legível, na largura da carta e dentro da mão; "é a sua vez" em branco negrito sobre fundo vermelho sofisticado piscando, na barra cinza; v38 — descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
    jogo, sem voos simultâneos para lugares diferentes; v36 — barra da
    sua vez cinza, com o "é a sua vez" maior em vermelho piscando;
    v35 — sair só com a portinha e o SAIR, um pouco maior,
@@ -18,7 +18,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 38;
+  var VERSAO = 39;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -1472,7 +1472,10 @@
       (el.dataset.cartas || '').split(',').forEach(function (c) { r.cartas[c] = rect; });
     });
     Array.prototype.forEach.call(document.querySelectorAll('.grupo-mao'), function (el) {
-      r.maoEspecies[el.dataset.especie] = guardar(el);
+      /* O voo mira a pilha de cartas, não o grupo inteiro: a caixinha
+         do bando embaixo não pode puxar o pouso para baixo. */
+      r.maoEspecies[el.dataset.especie] =
+        guardar(el.querySelector('.pilha-mao')) || guardar(el);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.carta-colecao'), function (el) {
       r.colecaoJogadores[el.dataset.dono + ':' + el.dataset.especie] = guardar(el);
@@ -1886,7 +1889,8 @@
     var minhaVez = jogo.turnoId === ui.meuId && jogo.etapa === 'jogar' && !ui.aguardandoAcao;
     if (!minhaVez) { ui.selecionada = null; ui.pendente = null; }
     /* Barra de vez: só o essencial. Na sua vez, barra cinza e o texto
-       "é a sua vez" em branco negrito, com a borda vermelha piscando;
+       "é a sua vez" em branco negrito sobre fundo vermelho sofisticado
+       piscando;
        na vez do oponente, o avatar dele, o nome dele jogando e o fundo
        na cor do personagem dele. Placar e convite são um botão só na
        barra; o logo abre outro popup, com regras e sair. */
@@ -1904,8 +1908,8 @@
     else if (jogo.etapa === 'fim') statusTexto = esc(jogo.mensagem || 'Fim do jogo.');
     else if (souDaVez) statusTexto = 'é a sua vez';
     else statusTexto = esc(daVez.nome) + ' está jogando';
-    /* Só o "é a sua vez" ganha branco negrito e borda vermelha
-       piscante: envio e fim do jogo ficam sem a classe do destaque. */
+    /* Só o "é a sua vez" ganha o fundo vermelho piscante: envio e
+       fim do jogo ficam sem a classe do destaque. */
     var statusTextoClasse = souDaVez && !ui.aguardandoAcao &&
       jogo.etapa !== 'fim' ? 'status-texto texto-sua-vez' : 'status-texto';
     var status = (souDaVez ? '' : avatarComNomeHtml(daVez)) +
@@ -2013,6 +2017,8 @@
         agruparPorEspecie(jogo.maos[eu.id]).map(function (g) {
           var bando = g.cartas.length >= g.especie.grande ? 'bando grande' :
             g.cartas.length >= g.especie.pequeno ? 'bando pequeno' : '';
+          var bandoClasse = 'rotulo-bando' + (bando ?
+            ' ' + bando.replace(' ', '-') : ' vazio');
           return '<button class="grupo-mao' + (ui.selecionada === g.especie.id ? ' sel' : '') +
             '" data-especie="' + g.especie.id + '" data-cartas="' +
             g.cartas.join(',') + '" title="' +
@@ -2027,8 +2033,8 @@
                 (i === cartas.length - 1 && g.cartas.length > 1
                   ? '<b class="contador-mao">' + g.cartas.length + '</b>' : '') +
                 '</span>';
-            }).join('') + '</span><small>' +
-            bando + '</small></button>';
+            }).join('') + '</span><small class="' + bandoClasse + '" aria-hidden="' +
+            (bando ? 'false' : 'true') + '">' + bando + '</small></button>';
         }).join('') + '</div></section>' +
       folhaDecisaoHtml(jogo) + menuHtml(jogo, eu) + cartaAmpliadaHtml() + '</main>';
     /* Partida salva de versão antiga parada em "bando" sem bando possível:
