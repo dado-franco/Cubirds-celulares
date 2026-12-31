@@ -1,11 +1,11 @@
-/* Cubirds v17 — dentro do jogo sem nome dos pássaros nem frações de
+/* Cubirds v18 — Pangolin em caixa alta em todo o jogo; dentro dele sem nome dos pássaros nem frações de
    coleção; contagem de cartas no círculo do avatar, comprar/descarte
    legíveis e tela cabendo até 5 jogadores.
    Quem cria a sala é o anfitrião e guarda a verdade da partida: os outros
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 17;
+  var VERSAO = 18;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
