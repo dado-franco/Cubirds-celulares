@@ -11,7 +11,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 28;
+  var VERSAO = 29;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -1523,7 +1523,7 @@
              setinha de comprar. Descarte: carta aberta, tortinha, na bandeja. */
           '<div class="pilha pilha-monte" data-pilha="monte" title="Monte de compra">' +
             '<span class="pilha-cartas">' + cartaImg('verso', '') + '</span>' +
-            '<small>↓ comprar</small><b>' + jogo.monte.length + '</b></div>' +
+            '<small><span class="seta-comprar" aria-hidden="true">↓</span>comprar</small><b>' + jogo.monte.length + '</b></div>' +
           '<div class="pilha pilha-descarte" data-pilha="descarte" title="Descarte">' +
             (descarteTopo
               ? '<span class="pilha-cartas">' + cartaImg(descarteTopo, '') + '</span>'
