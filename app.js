@@ -11,7 +11,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 27;
+  var VERSAO = 28;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -1133,6 +1133,15 @@
         cartasNaMaoHtml(qtdCartas) + '</span>') +
       '<small>' + esc(jogador.nome) + '</small></span>';
   }
+  /* v28 — oponente super compacto: nome pequeno acima do personagem,
+     personagem menor e contagem bem pequena embaixo dele, para a coleção
+     ficar colada ao lado e caber todo mundo com vários jogadores. */
+  function oponenteCompactoHtml(jogador, qtdCartas) {
+    return '<span class="oponente-compacto"><small class="oponente-nome">' +
+      esc(jogador.nome) + '</small>' + avatarLivreHtml(jogador.personagem) +
+      '<span class="oponente-contagem">' + cartasNaMaoHtml(qtdCartas) +
+      '</span></span>';
+  }
   /* Coleção do mesmo jeito para todo mundo: carta com o numerozinho do lado,
      tocável para ampliar. */
   function colecaoCartasHtml(cartas, donoId) {
@@ -1528,7 +1537,7 @@
           return '<div class="adversario' + (jogo.turnoId === j.id ? ' vez' : '') +
             '" data-jogador="' + esc(j.id) + '" style="--cor-jogador:' +
             personagemPorId(j.personagem).cor + '">' +
-            avatarComNomeHtml(j, (jogo.maos[j.id] || []).length) +
+            oponenteCompactoHtml(j, (jogo.maos[j.id] || []).length) +
             '<div class="colecao-cartas adversario-colecao">' +
             colecaoCartasHtml(jogo.colecoes[j.id], j.id) + '</div></div>';
         }).join('') + '</section>' +
@@ -1554,7 +1563,8 @@
             (cartaSelecionada
               ? '<span class="ponta-fantasma">' + cartaImg(cartaSelecionada, '') + '</span>'
               : '') +
-            '<span class="ponta-seta">' + (lado === 'esquerda' ? '‹' : '›') +
+            '<span class="ponta-encaixe" aria-hidden="true"><i></i><i></i></span>' +
+            '<span class="ponta-seta">' + (lado === 'esquerda' ? '›' : '‹') +
             '</span></button>';
         }
         return '<div class="cerca">' + pontaHtml('esquerda') +
