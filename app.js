@@ -1,10 +1,10 @@
-/* Cubirds v14 — tela limpa: rodada no topo, coleção do oponente em cartas,
-   barra de vez na cor de quem joga e monte/descarte identificados.
+/* Cubirds v15 — botão Continuar partida salva na tela inicial para voltar
+   à sala com a mesma identidade depois de sair ou fechar o aplicativo.
    Quem cria a sala é o anfitrião e guarda a verdade da partida: os outros
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 14;
+  var VERSAO = 15;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -455,6 +455,40 @@
     }
     return estado;
   }
+  /* Partida salva neste aparelho: guarda código, identidade, apelido,
+     personagem e rodada para o botão Continuar voltar à mesma vaga.
+     A sala teste XXX nunca é salva. */
+  function normalizarPartidaSalva(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var codigo = normalizarCodigo(obj.codigo);
+    var nome = String(obj.nome || '').trim().slice(0, 16);
+    var id = String(obj.id || '').slice(0, 40);
+    if (!codigoValido(codigo) || codigo === CODIGO_TESTE || !nome || !id) return null;
+    var fase = obj.fase === 'jogo' ? 'jogo' : 'hall';
+    var outros = (Array.isArray(obj.outros) ? obj.outros : [])
+      .map(function (n) { return String(n || '').trim().slice(0, 16); })
+      .filter(function (n) { return !!n; }).slice(0, MAX_JOGADORES - 1);
+    return {
+      codigo: codigo, id: id, nome: nome,
+      personagem: personagemValido(obj.personagem), fase: fase,
+      rodada: fase === 'jogo' ? Math.max(1, parseInt(obj.rodada, 10) || 1) : 0,
+      outros: outros,
+      em: typeof obj.em === 'number' ? obj.em : 0
+    };
+  }
+  function montarPartidaSalva(estado, meuId, agora) {
+    if (!estado || !(estado.seq > 0)) return null;
+    var eu = (estado.jogadores || []).filter(function (j) { return j.id === meuId; })[0];
+    if (!eu) return null;
+    return normalizarPartidaSalva({
+      codigo: estado.codigo, id: eu.id, nome: eu.nome, personagem: eu.personagem,
+      fase: estado.fase,
+      rodada: estado.jogo ? estado.jogo.rodada : 0,
+      outros: estado.jogadores.filter(function (j) { return j.id !== meuId; })
+        .map(function (j) { return j.nome; }),
+      em: typeof agora === 'number' ? agora : Date.now()
+    });
+  }
   function versaoDoHtml(html) {
     var m = /name=["']cubirds-version["'][^>]*content=["'](\d+)["']/.exec(String(html || '')) ||
       /app\.js\?v=(\d+)/.exec(String(html || ''));
@@ -539,7 +573,9 @@
       aplicarAcao: aplicarAcao, escolherAcaoBot: escolherAcaoBot, sairDoJogo: sairDoJogo,
       versaoDoHtml: versaoDoHtml, deveAtualizar: deveAtualizar,
       agruparConsecutivas: agruparConsecutivas,
-      movimentosEntre: movimentosEntre
+      movimentosEntre: movimentosEntre,
+      normalizarPartidaSalva: normalizarPartidaSalva,
+      montarPartidaSalva: montarPartidaSalva
     };
     return;
   }
@@ -658,6 +694,23 @@
       localStorage.setItem('cubirds-id-' + codigo, id);
       return id;
     } catch (e) { return novoId(); }
+  }
+  var CHAVE_PARTIDA_SALVA = 'cubirds-partida-salva';
+  function lerPartidaSalva() {
+    try {
+      return normalizarPartidaSalva(JSON.parse(localStorage.getItem(CHAVE_PARTIDA_SALVA)));
+    } catch (e) { return null; }
+  }
+  function guardarPartidaSalva() {
+    if (ui.teste || PREVIA || !ui.estado) return;
+    var salva = montarPartidaSalva(ui.estado, ui.meuId);
+    if (!salva) return;
+    try { localStorage.setItem(CHAVE_PARTIDA_SALVA, JSON.stringify(salva)); } catch (e) {}
+  }
+  function esquecerPartidaSalva(codigo) {
+    var atual = lerPartidaSalva();
+    if (codigo && atual && atual.codigo !== codigo) return;
+    try { localStorage.removeItem(CHAVE_PARTIDA_SALVA); } catch (e) {}
   }
   function limparTimers() {
     ui.timers.forEach(clearInterval); ui.timers = [];
@@ -804,7 +857,14 @@
   function renderInicio() {
     ui.tela = 'inicio';
     if (ui.atualizacaoPendente > VERSAO) { aplicarAtualizacao(ui.atualizacaoPendente); return; }
-    $app.innerHTML = '<main class="tela">' + elementosHtml() +
+    var salva = PREVIA ? null : lerPartidaSalva();
+    var detalheSalva = salva
+      ? 'sala ' + salva.codigo + ' · ' +
+        (salva.fase === 'jogo' ? 'rodada ' + salva.rodada : 'aguardando no hall') +
+        (salva.outros.length ? ' · com ' + salva.outros.join(', ') : '')
+      : '';
+    $app.innerHTML = '<main class="tela' + (salva ? ' com-continuar' : '') + '">' +
+      elementosHtml() +
       '<section class="conteudo">' +
       (PREVIA ? '<p class="previaselo">PRÉVIA PARA APROVAÇÃO</p>' : '') +
       '<img class="logo" src="' + (window.CUBIRDS_LOGO || asset('logo')) +
@@ -826,6 +886,15 @@
           personagem.nome + '</span></div>';
       }).join('') + '</div>' +
       '<div class="acoes">' +
+        (salva
+          ? '<div class="continuar-linha">' +
+              '<button class="botao continuar" id="continuar">' +
+                '<span>Continuar partida salva</span>' +
+                '<small>' + esc(detalheSalva) + '</small></button>' +
+              '<button class="esquecer-salva" id="esquecer-salva" ' +
+                'aria-label="Esquecer partida salva" title="Esquecer partida salva">×</button>' +
+            '</div>'
+          : '') +
         '<div class="criar-caixa">' +
           '<img class="abelha-criar" src="' + asset('inicio/abelha-a') +
             '" alt="" aria-hidden="true">' +
@@ -870,6 +939,14 @@
             op.querySelector('.char').getAttribute('data-personagem') === ui.personagem);
         });
       });
+    });
+    var btnContinuar = document.getElementById('continuar');
+    if (btnContinuar) btnContinuar.addEventListener('click', continuarPartidaSalva);
+    var btnEsquecer = document.getElementById('esquecer-salva');
+    if (btnEsquecer) btnEsquecer.addEventListener('click', function () {
+      esquecerPartidaSalva();
+      renderInicio();
+      toast('Partida salva esquecida.');
     });
     document.getElementById('criar').addEventListener('click', criarSala);
     document.getElementById('entrar').addEventListener('click', entrarNaSala);
@@ -1584,6 +1661,7 @@
   }
   function render() {
     if (!ui.estado) return renderInicio();
+    guardarPartidaSalva();
     if (ui.estado.fase === 'jogo') return renderJogo();
     return renderHall();
   }
@@ -1653,6 +1731,31 @@
     render();
     if (PREVIA) return simularAnfitriao(nome);
     conectar(codigo);
+  }
+  function continuarPartidaSalva() {
+    var salva = lerPartidaSalva();
+    if (!salva) { renderInicio(); return; }
+    ui.apelido = salva.nome;
+    ui.personagem = salva.personagem;
+    ui.codigoDigitado = salva.codigo;
+    ui.meuId = salva.id;
+    try {
+      localStorage.setItem('cubirds-apelido', salva.nome);
+      localStorage.setItem('cubirds-personagem', salva.personagem);
+      localStorage.setItem('cubirds-id-' + salva.codigo, salva.id);
+    } catch (e) {}
+    ui.teste = false; ui.testeIds = null;
+    ui.entrouEm = Date.now();
+    /* Estado provisório até o anfitrião responder com a sala de verdade;
+       a identidade guardada faz a pessoa voltar para a mesma vaga. */
+    ui.estado = {
+      fase: 'hall', codigo: salva.codigo, seq: 0,
+      anfitriaoId: 'aguardando',
+      jogadores: [{ id: salva.id, nome: salva.nome, personagem: salva.personagem }]
+    };
+    render();
+    toast('Voltando para a sala ' + salva.codigo + '…');
+    conectar(salva.codigo);
   }
   function iniciarJogo() {
     var r = comecar(ui.estado, ui.meuId);
@@ -1773,6 +1876,7 @@
       if (!euEstou && novo.seq > 0) {
         if (ui.estado.seq > 0) {
           toast('Você saiu da sala.');
+          esquecerPartidaSalva(ui.estado.codigo);
           desconectar(); ui.estado = null; renderInicio();
         } else {
           /* Ainda esperando o anfitrião me colocar no hall. */
@@ -1869,6 +1973,7 @@
           }
           if (msg && msg.tipo === 'recusa' && msg.para === ui.meuId) {
             toast(msg.erro || 'Não deu para entrar nessa sala.');
+            esquecerPartidaSalva(ui.estado && ui.estado.codigo);
             desconectar(); ui.estado = null; renderInicio();
             return;
           }
