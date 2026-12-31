@@ -1,4 +1,6 @@
-/* Cubirds v26 — voltar da horizontal sem logo cortado nem faixa azul
+/* Cubirds v33 — carta ampliada em alta qualidade (900×1257, das artes
+   originais) com descrição embaixo, na mão, na mesa e na coleção;
+   v26 — voltar da horizontal sem logo cortado nem faixa azul
    embaixo (altura real medida no aparelho e tela fixa); v25 — tela sempre em pé (manifest portrait, trava de
    orientação quando o aparelho permite e aviso cobrindo tudo na
    horizontal), na inicial e no jogo; animações de todos os elementos da tela inicial:
@@ -11,7 +13,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 32;
+  var VERSAO = 33;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -46,6 +48,48 @@
     if (!m) return null;
     var e = especiePorId(m[1]), n = parseInt(m[2], 10);
     return e && n >= 1 && n <= e.qtd ? e.id : null;
+  }
+  /* Descrição que aparece embaixo da carta ampliada, igual na mão, na
+     mesa e na coleção. Sem nome do pássaro dentro do jogo, como Eduardo
+     definiu: a descrição diz onde a carta está, quantas são, quantas
+     existem no baralho e o tamanho dos bandos. */
+  function descricaoCartaAmpliada(carta, qtd, origem, origemTexto) {
+    var especie = especiePorId(especieDaCarta(carta));
+    if (!especie) return null;
+    qtd = Math.max(1, Number(qtd) || 1);
+    var titulo;
+    if (origem === 'mao') {
+      titulo = qtd === 1 ? '1 carta na sua mão' : qtd + ' cartas na sua mão';
+    } else if (origem === 'colecao') {
+      titulo = (origemTexto || 'Na coleção') + ': ' + qtd +
+        (qtd === 1 ? ' carta' : ' cartas');
+    } else {
+      titulo = qtd === 1 ? '1 carta nesta pilha' : '×' + qtd + ' nesta pilha';
+    }
+    var detalhes = [
+      'Existem ' + especie.qtd + ' cartas desta espécie no baralho.',
+      'Bando pequeno com ' + especie.pequeno + ' cartas · bando grande com ' +
+        especie.grande + ' cartas.'
+    ];
+    if (origem === 'mao') {
+      if (qtd >= especie.grande) {
+        detalhes.push('Você já tem o bando grande desta espécie.');
+      } else if (qtd >= especie.pequeno) {
+        var faltamGrande = especie.grande - qtd;
+        detalhes.push('Você já tem o bando pequeno. ' +
+          (faltamGrande === 1 ? 'Falta 1' : 'Faltam ' + faltamGrande) +
+          ' para o bando grande.');
+      } else {
+        var faltamPequeno = especie.pequeno - qtd;
+        detalhes.push((faltamPequeno === 1 ? 'Falta 1' : 'Faltam ' + faltamPequeno) +
+          ' para o bando pequeno.');
+      }
+    } else if (origem === 'colecao') {
+      detalhes.push('Cada bando completo guarda 1 ou 2 cartas na coleção.');
+    } else {
+      detalhes.push('Encaixe as suas cartas desta espécie numa ponta da cerca.');
+    }
+    return { titulo: titulo, detalhes: detalhes };
   }
   function todasAsCartas() {
     var cartas = [];
@@ -582,6 +626,7 @@
       VERSAO: VERSAO, MAX_JOGADORES: MAX_JOGADORES, CODIGO_TESTE: CODIGO_TESTE,
       PERSONAGENS: PERSONAGENS, ESPECIES: ESPECIES, personagemValido: personagemValido,
       especieDaCarta: especieDaCarta, todasAsCartas: todasAsCartas,
+      descricaoCartaAmpliada: descricaoCartaAmpliada,
       normalizarCodigo: normalizarCodigo, codigoValido: codigoValido,
       gerarCodigo: gerarCodigo, novoEstado: novoEstado,
       adicionarJogador: adicionarJogador, removerJogador: removerJogador,
@@ -1144,11 +1189,13 @@
   }
   /* Coleção do mesmo jeito para todo mundo: carta com o numerozinho do lado,
      tocável para ampliar. */
-  function colecaoCartasHtml(cartas, donoId) {
+  function colecaoCartasHtml(cartas, donoId, donoNome, ehMinha) {
     return agruparPorEspecie(cartas).map(function (g) {
       return '<button type="button" class="carta-colecao" data-especie="' +
         g.especie.id + '" data-dono="' + esc(donoId) + '" data-carta="' +
         g.cartas[0] + '" data-qtd="' + g.cartas.length +
+        '" data-origem-texto="' +
+        esc(ehMinha ? 'Na sua coleção' : 'Na coleção de ' + (donoNome || 'outro jogador')) +
         '" title="Toque para ampliar">' +
         cartaImg(g.cartas[0], '') + '<b>' + g.cartas.length + '</b></button>';
     }).join('');
@@ -1232,18 +1279,66 @@
       '<button class="btn-sair" id="menu-sair">Sair da sala</button></div>' +
       '</div></div>';
   }
-  /* Pressionar uma carta da mesa amplia: quantas tem na pilha e o tamanho
-     do bando, sem nome do pássaro dentro do jogo. */
+  /* v33 — ampliar em alta qualidade: a arte comum das cartas tem
+     216×302 e ficava ruim na tela grande. A arte ampliada tem 900×1257,
+     gerada das artes originais 1488×2079 que Eduardo entregou, e mora
+     num arquivo separado carregado só ao ampliar pela primeira vez,
+     para não pesar a abertura do jogo. Enquanto carrega, aparece a
+     arte comum e troca sozinha quando a grande chega. */
+  var promessaCartasAmpliadas = null;
+  var cartasAmpliadasErro = false;
+  function carregarCartasAmpliadas() {
+    if (window.CUBIRDS_CARTAS_AMPLIADAS) return Promise.resolve(true);
+    if (promessaCartasAmpliadas) return promessaCartasAmpliadas;
+    cartasAmpliadasErro = false;
+    promessaCartasAmpliadas = new Promise(function (resolve) {
+      var script = document.createElement('script');
+      script.src = 'cartas-ampliadas.js?v=' + VERSAO;
+      script.async = true;
+      script.onload = function () {
+        cartasAmpliadasErro = !window.CUBIRDS_CARTAS_AMPLIADAS;
+        if (cartasAmpliadasErro) promessaCartasAmpliadas = null;
+        resolve(!cartasAmpliadasErro);
+      };
+      script.onerror = function () {
+        cartasAmpliadasErro = true;
+        promessaCartasAmpliadas = null;
+        resolve(false);
+      };
+      document.head.appendChild(script);
+    });
+    return promessaCartasAmpliadas;
+  }
+  function abrirCartaAmpliada(info) {
+    ui.cartaAmpliada = info;
+    renderJogo();
+    carregarCartasAmpliadas().then(function () {
+      if (ui.cartaAmpliada === info) renderJogo();
+    });
+  }
   function cartaAmpliadaHtml() {
     var amp = ui.cartaAmpliada;
     if (!amp) return '';
-    var especie = especiePorId(especieDaCarta(amp.carta));
-    if (!especie) return '';
-    return '<div class="zoom-fundo" id="zoom-fundo"><div class="zoom-carta" role="dialog" aria-modal="true">' +
-      cartaImg(amp.carta, '') + (amp.qtd > 1
-        ? '<div class="zoom-nome"><b>×' + amp.qtd + ' nesta pilha</b></div>' : '') +
-      '<p>Bando pequeno com ' + especie.pequeno + ' cartas · bando grande com ' +
-      especie.grande + ' cartas.<br>Toque para fechar.</p></div></div>';
+    var descricao = descricaoCartaAmpliada(amp.carta, amp.qtd, amp.origem,
+      amp.origemTexto);
+    if (!descricao) return '';
+    var ampliadas = window.CUBIRDS_CARTAS_AMPLIADAS || {};
+    var arteAlta = ampliadas[amp.carta];
+    var cartas = window.CUBIRDS_CARTAS || {};
+    var qualidade = arteAlta
+      ? ''
+      : '<p class="zoom-qualidade">' + (cartasAmpliadasErro
+        ? 'Não consegui carregar a arte em alta qualidade agora.'
+        : 'Carregando a arte em alta qualidade…') + '</p>';
+    return '<div class="zoom-fundo" id="zoom-fundo"><div class="zoom-carta" role="dialog" aria-modal="true" aria-label="Carta ampliada">' +
+      '<img class="zoom-imagem" src="' + (arteAlta || cartas[amp.carta] || cartas.verso || '') +
+      '" alt="Carta ampliada" data-qualidade="' + (arteAlta ? 'alta' : 'comum') + '">' +
+      '<div class="zoom-descricao"><div class="zoom-nome"><b>' +
+      esc(descricao.titulo) + '</b></div>' +
+      descricao.detalhes.map(function (linha) {
+        return '<p>' + esc(linha) + '</p>';
+      }).join('') + qualidade +
+      '<p class="zoom-fechar">Toque para fechar.</p></div></div></div>';
   }
   /* Retângulos da tela antes/depois da troca de estado, para as cartas
      voarem de onde saíram para onde chegaram. */
@@ -1341,11 +1436,24 @@
      a ponta acende e as cartas que seriam cercadas sobem, igual à prévia
      do toque. Soltar na ponta joga; soltar fora volta para a mão. */
   function ligarArrasto(btn, minhaVez) {
+    btn.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
     btn.addEventListener('pointerdown', function (ev) {
-      if (!minhaVez || ui.arrasto) return;
+      if (ui.arrasto) return;
+      carregarCartasAmpliadas();
+      var cartasGrupo = (btn.dataset.cartas || '').split(',').filter(Boolean);
       ui.arrasto = { especie: btn.dataset.especie, btn: btn, ativo: false,
         inicioX: ev.clientX, inicioY: ev.clientY, clone: null, ponta: null,
-        pointerId: ev.pointerId };
+        pointerId: ev.pointerId, timerAmpliar: null };
+      /* Segurar a carta da mão amplia, sem atrapalhar o toque que
+         seleciona nem o arrasto que joga: se o dedo mexer, o timer
+         cancela e vira arrasto; se soltar antes, vira seleção. */
+      ui.arrasto.timerAmpliar = setTimeout(function () {
+        if (!ui.arrasto || ui.arrasto.btn !== btn || ui.arrasto.ativo) return;
+        ui.arrasto = null;
+        ui.suprimirCliqueAte = Date.now() + 600;
+        abrirCartaAmpliada({ carta: cartasGrupo[cartasGrupo.length - 1],
+          qtd: cartasGrupo.length, origem: 'mao' });
+      }, 450);
       try { btn.setPointerCapture(ev.pointerId); } catch (e) {}
     });
     btn.addEventListener('pointermove', function (ev) {
@@ -1354,6 +1462,8 @@
       var dx = ev.clientX - a.inicioX, dy = ev.clientY - a.inicioY;
       if (!a.ativo) {
         if (Math.sqrt(dx * dx + dy * dy) < 9) return;
+        clearTimeout(a.timerAmpliar);
+        if (!minhaVez) { ui.arrasto = null; return; }
         a.ativo = true;
         ui.selecionada = a.especie; ui.pendente = null;
         btn.classList.add('sel');
@@ -1428,6 +1538,7 @@
     function terminar(ev) {
       var a = ui.arrasto;
       if (!a || a.btn !== btn || ev.pointerId !== a.pointerId) return;
+      clearTimeout(a.timerAmpliar);
       ui.arrasto = null;
       document.body.classList.remove('arrastando');
       if (!a.ativo) return;
@@ -1539,7 +1650,7 @@
             personagemPorId(j.personagem).cor + '">' +
             oponenteCompactoHtml(j, (jogo.maos[j.id] || []).length) +
             '<div class="colecao-cartas adversario-colecao">' +
-            colecaoCartasHtml(jogo.colecoes[j.id], j.id) + '</div></div>';
+            colecaoCartasHtml(jogo.colecoes[j.id], j.id, j.nome, false) + '</div></div>';
         }).join('') + '</section>' +
       '<div class="jogo-status ' + statusClasse + '" role="status"' +
       statusEstilo + '>' + status + '</div>' +
@@ -1592,13 +1703,18 @@
       }).join('') + '</section>' +
       '<section class="minha-colecao">' + avatarComNomeHtml(eu) +
         '<div class="colecao-titulo">sua coleção</div><div class="colecao-cartas">' +
-        colecaoCartasHtml(jogo.colecoes[eu.id], eu.id) + '</div></section>' +
+        colecaoCartasHtml(jogo.colecoes[eu.id], eu.id, eu.nome, true) + '</div></section>' +
       '<section class="minha-mao"><div class="mao-grupos">' +
         agruparPorEspecie(jogo.maos[eu.id]).map(function (g) {
           var bando = g.cartas.length >= g.especie.grande ? 'bando grande' :
             g.cartas.length >= g.especie.pequeno ? 'bando pequeno' : '';
           return '<button class="grupo-mao' + (ui.selecionada === g.especie.id ? ' sel' : '') +
-            '" data-especie="' + g.especie.id + '" ' + (minhaVez ? '' : 'disabled') + '>' +
+            '" data-especie="' + g.especie.id + '" data-cartas="' +
+            g.cartas.join(',') + '" title="' +
+            (minhaVez ? 'Toque para selecionar · segure para ampliar'
+              : 'Segure para ampliar') + '" aria-label="' +
+            (minhaVez ? 'Toque para selecionar · segure para ampliar'
+              : 'Segure para ampliar') + '">' +
             '<span class="pilha-mao">' + g.cartas.slice(0, 3).map(function (carta, i, cartas) {
               return '<span style="left:' + (i * 5) + 'px;top:' + (i * 2) + 'px;z-index:' + i + '">' +
                 cartaImg(carta, '') +
@@ -1654,16 +1770,19 @@
       document.getElementById('menu-sair').addEventListener('click', sairDaSala);
     }
     Array.prototype.forEach.call(document.querySelectorAll('.pilha-cerca'), function (btn) {
+      btn.addEventListener('pointerdown', carregarCartasAmpliadas);
       btn.addEventListener('click', function () {
         var cartas = (btn.dataset.cartas || '').split(',');
-        ui.cartaAmpliada = { carta: cartas[cartas.length - 1], qtd: cartas.length };
-        renderJogo();
+        abrirCartaAmpliada({ carta: cartas[cartas.length - 1],
+          qtd: cartas.length, origem: 'mesa' });
       });
     });
     Array.prototype.forEach.call(document.querySelectorAll('.carta-colecao'), function (btn) {
+      btn.addEventListener('pointerdown', carregarCartasAmpliadas);
       btn.addEventListener('click', function () {
-        ui.cartaAmpliada = { carta: btn.dataset.carta, qtd: Number(btn.dataset.qtd) };
-        renderJogo();
+        abrirCartaAmpliada({ carta: btn.dataset.carta,
+          qtd: Number(btn.dataset.qtd), origem: 'colecao',
+          origemTexto: btn.dataset.origemTexto });
       });
     });
     var zoom = document.getElementById('zoom-fundo');
