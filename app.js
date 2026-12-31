@@ -1,11 +1,12 @@
-/* Cubirds v18 — Pangolin em caixa alta em todo o jogo; dentro dele sem nome dos pássaros nem frações de
+/* Cubirds v19 — tela inicial com insetos pousados e distribuída, céu até o topo;
+   Pangolin em caixa alta em todo o jogo; dentro dele sem nome dos pássaros nem frações de
    coleção; contagem de cartas no círculo do avatar, comprar/descarte
    legíveis e tela cabendo até 5 jogadores.
    Quem cria a sala é o anfitrião e guarda a verdade da partida: os outros
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 18;
+  var VERSAO = 19;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -877,13 +878,13 @@
       (PREVIA ? '<p class="previaselo">PRÉVIA PARA APROVAÇÃO</p>' : '') +
       '<img class="logo" src="' + (window.CUBIRDS_LOGO || asset('logo')) +
         '" alt="CuBirds">' +
-      '<h1>Digite seu apelido e escolha seu pássaro</h1>' +
+      '<h1>Digite seu apelido</h1>' +
       '<div class="apelido-caixa">' +
         '<img class="borboleta-apelido" src="' + asset('inicio/borboleta-a') +
           '" alt="" aria-hidden="true">' +
         '<input class="apelido" id="apelido" maxlength="16" autocomplete="nickname" ' +
           'placeholder="Seu apelido" value="' + esc(ui.apelido) + '"></div>' +
-      '<div class="resumo" aria-hidden="true"></div>' +
+      '<div class="resumo escolha-passaro">Escolha seu pássaro</div>' +
       '<div class="grade">' + PERSONAGENS.map(function (personagem) {
         return '<div class="opcao' + (personagem.id === ui.personagem ? ' sel' : '') +
           '" style="--cor:' + personagem.cor + ';--check:' + personagem.check + '">' +
@@ -911,15 +912,14 @@
           '<input class="codigo" id="codigo" maxlength="3" autocomplete="off" ' +
             'autocapitalize="characters" placeholder="Código" value="' +
             esc(ui.codigoDigitado) + '">' +
+          '<img class="libelula-codigo" src="' + asset('inicio/libelula-a') +
+            '" alt="" aria-hidden="true">' +
           '<button class="botao entrar" id="entrar">Entrar</button>' +
         '</div>' +
         '<div class="menores">' +
           '<button class="botao menor" id="manual">Ver manual</button>' +
           '<button class="botao menor" id="video">Ver vídeo</button>' +
         '</div>' +
-        '<div class="libelula-linha" aria-hidden="true">' +
-          '<img class="libelula-botoes" src="' + asset('inicio/libelula-a') +
-            '" alt=""></div>' +
       '</div></section>' +
       '<footer class="rodape"><b>versão ' +
       VERSAO + '</b></footer></main>';
