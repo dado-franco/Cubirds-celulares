@@ -1,11 +1,10 @@
-/* Cubirds v11 — tela inicial, salas com código de 3 letras e hall.
-   Mesmo esquema dos outros jogos: quem cria a sala é o anfitrião,
-   os outros entram pelo código, ficam no hall e o anfitrião inicia.
-   A parte interna do jogo ainda é provisória: nenhuma regra aqui. */
+/* Cubirds v12 — tela inicial, salas, hall e parte interna completa.
+   Quem cria a sala é o anfitrião e guarda a verdade da partida: os outros
+   aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 11;
-  var MAX_JOGADORES = 6;
+  var VERSAO = 12;
+  var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
      Tucano azul e Coruja verde, como Eduardo definiu na v11. */
@@ -19,6 +18,36 @@
     { id: 'warbler', nome: 'Warbler', cor: '#C3A776', check: '#222A30' },
     { id: 'robin', nome: 'Robin', cor: '#EE691E', check: '#FDFDFD' }
   ];
+
+  /* Espécies das cartas: quantidade no baralho e tamanho dos bandos. */
+  var ESPECIES = [
+    { id: 'flamingo', nome: 'Flamingo', qtd: 7, pequeno: 2, grande: 3, cor: '#FA9EB9' },
+    { id: 'coruja', nome: 'Coruja', qtd: 10, pequeno: 3, grande: 4, cor: '#005F45' },
+    { id: 'tucano', nome: 'Tucano', qtd: 10, pequeno: 3, grande: 4, cor: '#0053A1' },
+    { id: 'arara', nome: 'arara', qtd: 13, pequeno: 4, grande: 6, cor: '#E5370E' },
+    { id: 'pato', nome: 'Pato', qtd: 13, pequeno: 4, grande: 6, cor: '#8C6D3F' },
+    { id: 'magpie', nome: 'Magpie', qtd: 17, pequeno: 5, grande: 7, cor: '#4A4968' },
+    { id: 'warbler', nome: 'Warbler', qtd: 20, pequeno: 6, grande: 9, cor: '#C3A776' },
+    { id: 'robin', nome: 'Robin', qtd: 20, pequeno: 6, grande: 9, cor: '#EE691E' }
+  ];
+  function especiePorId(id) {
+    return ESPECIES.filter(function (x) { return x.id === id; })[0] || null;
+  }
+  function especieDaCarta(carta) {
+    var m = /^([a-z]+)-(\d{2})$/.exec(String(carta || ''));
+    if (!m) return null;
+    var e = especiePorId(m[1]), n = parseInt(m[2], 10);
+    return e && n >= 1 && n <= e.qtd ? e.id : null;
+  }
+  function todasAsCartas() {
+    var cartas = [];
+    ESPECIES.forEach(function (e) {
+      for (var i = 1; i <= e.qtd; i++) {
+        cartas.push(e.id + '-' + (i < 10 ? '0' : '') + i);
+      }
+    });
+    return cartas;
+  }
   function personagemValido(id) {
     return PERSONAGENS.some(function (x) { return x.id === id; }) ? id : 'flamingo';
   }
@@ -53,8 +82,9 @@
     };
   }
   function adicionarJogador(estado, jogador) {
-    if (!estado || estado.fase !== 'hall') return { ok: false, erro: 'A partida já começou.' };
+    if (!estado) return { ok: false, erro: 'A partida já começou.' };
     var existe = estado.jogadores.some(function (j) { return j.id === jogador.id; });
+    if (!existe && estado.fase !== 'hall') return { ok: false, erro: 'A partida já começou.' };
     if (existe) {
       estado.jogadores = estado.jogadores.map(function (j) {
         return j.id === jogador.id ? jogadorLimpo(jogador) : j;
@@ -75,12 +105,296 @@
   function podeComecar(estado) {
     return !!estado && estado.fase === 'hall' && estado.jogadores.length >= 2;
   }
-  function comecar(estado, porId) {
+  function embaralhar(cartas, rand) {
+    rand = rand || Math.random;
+    for (var i = cartas.length - 1; i > 0; i--) {
+      var j = Math.floor(rand() * (i + 1)), t = cartas[i];
+      cartas[i] = cartas[j]; cartas[j] = t;
+    }
+    return cartas;
+  }
+  function nomeDoJogador(estado, id) {
+    var j = estado.jogadores.filter(function (x) { return x.id === id; })[0];
+    return j ? j.nome : 'Jogador';
+  }
+  function comprarCartas(jogo, n, rand) {
+    var compradas = [];
+    while (compradas.length < n) {
+      if (!jogo.monte.length) {
+        if (!jogo.descarte.length) break;
+        jogo.monte = embaralhar(jogo.descarte.splice(0), rand);
+      }
+      compradas.push(jogo.monte.pop());
+    }
+    return compradas;
+  }
+  function montarJogo(estado, rand) {
+    var monte = embaralhar(todasAsCartas(), rand);
+    var cercas = [[], [], [], []];
+    /* Cada cerca começa com 3 cartas, todas de espécies diferentes. */
+    cercas.forEach(function (cerca) {
+      var guard = 0;
+      while (cerca.length < 3 && guard++ < 1000) {
+        var carta = monte.pop();
+        if (cerca.some(function (c) { return especieDaCarta(c) === especieDaCarta(carta); })) {
+          monte.unshift(carta);
+        } else cerca.push(carta);
+      }
+    });
+    var maos = {}, colecoes = {};
+    estado.jogadores.forEach(function (j) { maos[j.id] = []; colecoes[j.id] = []; });
+    estado.jogadores.forEach(function (j) {
+      for (var i = 0; i < 8; i++) maos[j.id].push(monte.pop());
+      colecoes[j.id].push(monte.pop());
+    });
+    return {
+      rodada: 1, turnoId: estado.anfitriaoId, etapa: 'jogar', vencedorId: null,
+      monte: monte, descarte: [], cercas: cercas, maos: maos, colecoes: colecoes,
+      cercadasNaJogada: 0,
+      mensagem: 'Vez de ' + nomeDoJogador(estado, estado.anfitriaoId) + '.'
+    };
+  }
+  function comecar(estado, porId, rand) {
     if (!estado || estado.fase !== 'hall') return { ok: false, erro: 'A partida já começou.' };
     if (porId !== estado.anfitriaoId) return { ok: false, erro: 'Só o anfitrião inicia o jogo.' };
     if (!podeComecar(estado)) return { ok: false, erro: 'Precisa de pelo menos 2 pessoas na sala.' };
+    estado.jogo = montarJogo(estado, rand);
     estado.fase = 'jogo';
     return { ok: true, estado: estado };
+  }
+  function contarEspecies(cartas) {
+    var conta = {};
+    (cartas || []).forEach(function (c) {
+      var e = especieDaCarta(c); if (e) conta[e] = (conta[e] || 0) + 1;
+    });
+    return conta;
+  }
+  function indicesCercados(cerca, especie, lado) {
+    var iguais = [];
+    cerca.forEach(function (c, i) { if (especieDaCarta(c) === especie) iguais.push(i); });
+    if (!iguais.length) return [];
+    var alvo = lado === 'esquerda' ? iguais[0] : iguais[iguais.length - 1];
+    return cerca.map(function (_, i) { return i; }).filter(function (i) {
+      return lado === 'esquerda' ? i < alvo : i > alvo;
+    });
+  }
+  function reporCerca(jogo, cerca, rand) {
+    var guard = 0;
+    while (Object.keys(contarEspecies(cerca)).length < 2 && guard++ < 30) {
+      var carta = comprarCartas(jogo, 1, rand)[0];
+      if (!carta) break;
+      cerca.push(carta);
+    }
+  }
+  function opcoesDeBando(jogo, jogadorId) {
+    var conta = contarEspecies(jogo.maos[jogadorId] || []);
+    return ESPECIES.filter(function (e) { return (conta[e.id] || 0) >= e.pequeno; })
+      .map(function (e) {
+        return { especie: e.id, nome: e.nome, qtd: conta[e.id],
+          guarda: conta[e.id] >= e.grande ? 2 : 1 };
+      });
+  }
+  function venceu(jogo, jogadorId) {
+    var conta = contarEspecies(jogo.colecoes[jogadorId] || []);
+    var valores = Object.keys(conta).map(function (k) { return conta[k]; });
+    return valores.length >= 7 || valores.filter(function (v) { return v >= 3; }).length >= 2;
+  }
+  function proximoJogador(estado, atualId) {
+    var ids = estado.jogadores.map(function (j) { return j.id; });
+    var i = ids.indexOf(atualId);
+    return ids[(i + 1) % ids.length];
+  }
+  function passarTurno(estado) {
+    var jogo = estado.jogo;
+    jogo.turnoId = proximoJogador(estado, jogo.turnoId);
+    jogo.etapa = 'jogar';
+    jogo.cercadasNaJogada = 0;
+    jogo.mensagem = 'Vez de ' + nomeDoJogador(estado, jogo.turnoId) + '.';
+  }
+  function fecharTurno(estado) {
+    var jogo = estado.jogo;
+    if (venceu(jogo, jogo.turnoId)) {
+      jogo.etapa = 'fim'; jogo.vencedorId = jogo.turnoId;
+      jogo.mensagem = nomeDoJogador(estado, jogo.turnoId) + ' venceu a partida!';
+      return;
+    }
+    if (!(jogo.maos[jogo.turnoId] || []).length) {
+      jogo.etapa = 'mao-vazia';
+      jogo.mensagem = nomeDoJogador(estado, jogo.turnoId) + ' ficou sem cartas na mão.';
+      return;
+    }
+    passarTurno(estado);
+  }
+  function validarTurno(estado, jogadorId, etapa) {
+    if (!estado || estado.fase !== 'jogo' || !estado.jogo) {
+      return { ok: false, erro: 'A partida ainda não começou.' };
+    }
+    if (estado.jogo.etapa === 'fim') return { ok: false, erro: 'A partida já terminou.' };
+    if (estado.jogo.turnoId !== jogadorId) return { ok: false, erro: 'Ainda não é a sua vez.' };
+    if (etapa && estado.jogo.etapa !== etapa) {
+      return { ok: false, erro: 'Essa escolha não é agora.' };
+    }
+    return { ok: true };
+  }
+  function jogarNaCerca(estado, jogadorId, especie, cercaIdx, lado, rand) {
+    var v = validarTurno(estado, jogadorId, 'jogar');
+    if (!v.ok) return v;
+    var jogo = estado.jogo, info = especiePorId(especie);
+    if (!info || !(cercaIdx >= 0 && cercaIdx < 4) ||
+        (lado !== 'esquerda' && lado !== 'direita')) {
+      return { ok: false, erro: 'Jogada inválida.' };
+    }
+    var mao = jogo.maos[jogadorId] || [];
+    var jogadas = mao.filter(function (c) { return especieDaCarta(c) === especie; });
+    if (!jogadas.length) return { ok: false, erro: 'Você não tem essa espécie na mão.' };
+    jogo.maos[jogadorId] = mao.filter(function (c) { return especieDaCarta(c) !== especie; });
+    var cerca = jogo.cercas[cercaIdx];
+    var cercados = indicesCercados(cerca, especie, lado);
+    var pegas = cercados.map(function (i) { return cerca[i]; });
+    var resto = cerca.filter(function (_, i) { return cercados.indexOf(i) < 0; });
+    jogo.cercas[cercaIdx] = lado === 'esquerda' ? jogadas.concat(resto) : resto.concat(jogadas);
+    jogo.cercadasNaJogada = pegas.length;
+    if (pegas.length) {
+      jogo.maos[jogadorId] = jogo.maos[jogadorId].concat(pegas);
+      reporCerca(jogo, jogo.cercas[cercaIdx], rand);
+      jogo.etapa = 'bando';
+      jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' cercou e pegou ' +
+        pegas.length + (pegas.length === 1 ? ' carta.' : ' cartas.');
+    } else {
+      jogo.etapa = 'comprar';
+      jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' não cercou nenhum pássaro.';
+    }
+    return { ok: true, estado: estado, jogadas: jogadas.length, cercadas: pegas.length };
+  }
+  function decidirCompra(estado, jogadorId, comprar, rand) {
+    var v = validarTurno(estado, jogadorId, 'comprar');
+    if (!v.ok) return v;
+    var jogo = estado.jogo;
+    if (comprar) {
+      var cartas = comprarCartas(jogo, 2, rand);
+      jogo.maos[jogadorId] = (jogo.maos[jogadorId] || []).concat(cartas);
+      jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' comprou ' + cartas.length +
+        (cartas.length === 1 ? ' carta.' : ' cartas.');
+    } else {
+      jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' não comprou.';
+    }
+    jogo.etapa = 'bando';
+    return { ok: true, estado: estado };
+  }
+  function decidirBando(estado, jogadorId, especie) {
+    var v = validarTurno(estado, jogadorId, 'bando');
+    if (!v.ok) return v;
+    var jogo = estado.jogo;
+    if (especie) {
+      var opcao = opcoesDeBando(jogo, jogadorId).filter(function (o) {
+        return o.especie === especie;
+      })[0];
+      if (!opcao) return { ok: false, erro: 'Ainda não dá para completar esse bando.' };
+      var daEspecie = (jogo.maos[jogadorId] || []).filter(function (c) {
+        return especieDaCarta(c) === especie;
+      });
+      jogo.maos[jogadorId] = (jogo.maos[jogadorId] || []).filter(function (c) {
+        return especieDaCarta(c) !== especie;
+      });
+      jogo.colecoes[jogadorId] = (jogo.colecoes[jogadorId] || [])
+        .concat(daEspecie.slice(0, opcao.guarda));
+      jogo.descarte = jogo.descarte.concat(daEspecie.slice(opcao.guarda));
+      jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' completou um bando de ' +
+        opcao.nome + ' e guardou ' + opcao.guarda + ' na coleção.';
+    }
+    fecharTurno(estado);
+    return { ok: true, estado: estado };
+  }
+  function decidirMaoVazia(estado, jogadorId, escolha, rand) {
+    var v = validarTurno(estado, jogadorId, 'mao-vazia');
+    if (!v.ok) return v;
+    var jogo = estado.jogo;
+    if (escolha === 'comprar') {
+      jogo.maos[jogadorId] = (jogo.maos[jogadorId] || []).concat(comprarCartas(jogo, 2, rand));
+      jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' comprou 2 e continua.';
+      passarTurno(estado);
+      return { ok: true, estado: estado };
+    }
+    if (escolha !== 'nova-rodada') return { ok: false, erro: 'Escolha inválida.' };
+    estado.jogadores.forEach(function (j) {
+      jogo.descarte = jogo.descarte.concat(jogo.maos[j.id] || []);
+      jogo.maos[j.id] = [];
+    });
+    estado.jogadores.forEach(function (j) {
+      jogo.maos[j.id] = comprarCartas(jogo, 8, rand);
+    });
+    jogo.rodada++;
+    jogo.mensagem = 'Nova rodada: todos receberam 8 cartas.';
+    passarTurno(estado);
+    jogo.mensagem = 'Nova rodada: todos receberam 8 cartas. Vez de ' +
+      nomeDoJogador(estado, jogo.turnoId) + '.';
+    return { ok: true, estado: estado };
+  }
+  function aplicarAcao(estado, jogadorId, acao, rand) {
+    if (!acao || typeof acao.tipo !== 'string') return { ok: false, erro: 'Ação inválida.' };
+    if (acao.tipo === 'jogar') {
+      return jogarNaCerca(estado, jogadorId, acao.especie, acao.cerca, acao.lado, rand);
+    }
+    if (acao.tipo === 'comprar') return decidirCompra(estado, jogadorId, !!acao.comprar, rand);
+    if (acao.tipo === 'bando') return decidirBando(estado, jogadorId, acao.especie || null);
+    if (acao.tipo === 'mao-vazia') return decidirMaoVazia(estado, jogadorId, acao.escolha, rand);
+    return { ok: false, erro: 'Ação inválida.' };
+  }
+  function escolherAcaoBot(estado, jogadorId) {
+    var jogo = estado && estado.jogo;
+    if (!jogo || jogo.turnoId !== jogadorId) return null;
+    if (jogo.etapa === 'comprar') {
+      return { tipo: 'comprar', comprar: (jogo.maos[jogadorId] || []).length < 5 };
+    }
+    if (jogo.etapa === 'bando') {
+      var opcoes = opcoesDeBando(jogo, jogadorId).sort(function (a, b) {
+        return b.guarda - a.guarda || b.qtd - a.qtd;
+      });
+      return { tipo: 'bando', especie: opcoes.length ? opcoes[0].especie : null };
+    }
+    if (jogo.etapa === 'mao-vazia') return { tipo: 'mao-vazia', escolha: 'comprar' };
+    if (jogo.etapa !== 'jogar') return null;
+    var conta = contarEspecies(jogo.maos[jogadorId] || []), melhor = null;
+    Object.keys(conta).forEach(function (especie) {
+      for (var cerca = 0; cerca < 4; cerca++) {
+        ['esquerda', 'direita'].forEach(function (lado) {
+          var cercadas = indicesCercados(jogo.cercas[cerca], especie, lado).length;
+          var info = especiePorId(especie);
+          var pontos = cercadas * 3 + (conta[especie] >= info.pequeno ? 2 : 0) -
+            conta[especie] * 0.15;
+          if (!melhor || pontos > melhor.pontos) {
+            melhor = { tipo: 'jogar', especie: especie, cerca: cerca, lado: lado, pontos: pontos };
+          }
+        });
+      }
+    });
+    if (melhor) delete melhor.pontos;
+    return melhor;
+  }
+  function sairDoJogo(estado, id) {
+    if (!estado || !estado.jogadores.some(function (j) { return j.id === id; })) return estado;
+    var eraTurno = estado.jogo && estado.jogo.turnoId === id;
+    var proximo = eraTurno ? proximoJogador(estado, id) : null;
+    if (estado.jogo) {
+      estado.jogo.descarte = estado.jogo.descarte
+        .concat(estado.jogo.maos[id] || []).concat(estado.jogo.colecoes[id] || []);
+      delete estado.jogo.maos[id]; delete estado.jogo.colecoes[id];
+    }
+    removerJogador(estado, id);
+    if (estado.jogo) {
+      if (estado.jogadores.length < 2) {
+        estado.jogo.etapa = 'fim';
+        estado.jogo.vencedorId = estado.jogadores.length ? estado.jogadores[0].id : null;
+        estado.jogo.mensagem = estado.jogadores.length
+          ? nomeDoJogador(estado, estado.jogo.vencedorId) + ' ficou sozinho e venceu.'
+          : 'A partida terminou.';
+      } else if (eraTurno) {
+        estado.jogo.turnoId = proximo;
+        estado.jogo.etapa = 'jogar';
+        estado.jogo.mensagem = 'Vez de ' + nomeDoJogador(estado, proximo) + '.';
+      }
+    }
+    return estado;
   }
   function versaoDoHtml(html) {
     var m = /name=["']cubirds-version["'][^>]*content=["'](\d+)["']/.exec(String(html || '')) ||
@@ -90,30 +404,80 @@
   function deveAtualizar(atual, remota, jaTentou) {
     return remota > atual && Number(jaTentou || 0) !== remota;
   }
+  function cartasValidas(lista, vistas) {
+    if (!Array.isArray(lista)) return null;
+    var cartas = [];
+    for (var i = 0; i < lista.length; i++) {
+      var carta = String(lista[i]);
+      if (!especieDaCarta(carta) || vistas[carta]) return null;
+      vistas[carta] = true; cartas.push(carta);
+    }
+    return cartas;
+  }
+  function sanitizarJogo(jogo, jogadores) {
+    if (!jogo || !Array.isArray(jogo.cercas) || jogo.cercas.length !== 4) return null;
+    var vistas = {}, cercas = [], maos = {}, colecoes = {}, i, cartas;
+    for (i = 0; i < 4; i++) {
+      cartas = cartasValidas(jogo.cercas[i], vistas);
+      if (!cartas) return null;
+      cercas.push(cartas);
+    }
+    var monte = cartasValidas(jogo.monte, vistas);
+    var descarte = cartasValidas(jogo.descarte, vistas);
+    if (!monte || !descarte) return null;
+    for (i = 0; i < jogadores.length; i++) {
+      var id = jogadores[i].id;
+      maos[id] = cartasValidas(jogo.maos && jogo.maos[id], vistas);
+      colecoes[id] = cartasValidas(jogo.colecoes && jogo.colecoes[id], vistas);
+      if (!maos[id] || !colecoes[id]) return null;
+    }
+    if (Object.keys(vistas).length !== 110) return null;
+    var etapas = ['jogar', 'comprar', 'bando', 'mao-vazia', 'fim'];
+    var turnoId = jogadores.some(function (j) { return j.id === jogo.turnoId; })
+      ? jogo.turnoId : jogadores[0].id;
+    return {
+      rodada: Math.max(1, parseInt(jogo.rodada, 10) || 1),
+      turnoId: turnoId,
+      etapa: etapas.indexOf(jogo.etapa) >= 0 ? jogo.etapa : 'jogar',
+      vencedorId: jogadores.some(function (j) { return j.id === jogo.vencedorId; })
+        ? jogo.vencedorId : null,
+      monte: monte, descarte: descarte, cercas: cercas, maos: maos, colecoes: colecoes,
+      cercadasNaJogada: Math.max(0, parseInt(jogo.cercadasNaJogada, 10) || 0),
+      mensagem: String(jogo.mensagem || '').slice(0, 140)
+    };
+  }
   function sanitizarEstado(e) {
     if (!e || !codigoValido(e.codigo) || !Array.isArray(e.jogadores)) return null;
     var jogadores = e.jogadores.filter(function (j) {
       return j && typeof j.id === 'string' && typeof j.nome === 'string';
     }).slice(0, MAX_JOGADORES).map(jogadorLimpo);
     if (!jogadores.length) return null;
+    var fase = e.fase === 'jogo' ? 'jogo' : 'hall';
+    var jogo = fase === 'jogo' ? sanitizarJogo(e.jogo, jogadores) : null;
+    if (fase === 'jogo' && !jogo) return null;
     return {
-      fase: e.fase === 'jogo' ? 'jogo' : 'hall',
+      fase: fase,
       codigo: normalizarCodigo(e.codigo),
       seq: typeof e.seq === 'number' ? e.seq : 0,
       anfitriaoId: jogadores.some(function (j) { return j.id === e.anfitriaoId; })
         ? e.anfitriaoId : jogadores[0].id,
-      jogadores: jogadores
+      jogadores: jogadores,
+      jogo: jogo
     };
   }
-
   if (typeof document === 'undefined') {
     module.exports = {
       VERSAO: VERSAO, MAX_JOGADORES: MAX_JOGADORES, CODIGO_TESTE: CODIGO_TESTE,
-      PERSONAGENS: PERSONAGENS, personagemValido: personagemValido,
+      PERSONAGENS: PERSONAGENS, ESPECIES: ESPECIES, personagemValido: personagemValido,
+      especieDaCarta: especieDaCarta, todasAsCartas: todasAsCartas,
       normalizarCodigo: normalizarCodigo, codigoValido: codigoValido,
       gerarCodigo: gerarCodigo, novoEstado: novoEstado,
       adicionarJogador: adicionarJogador, removerJogador: removerJogador,
       podeComecar: podeComecar, comecar: comecar, sanitizarEstado: sanitizarEstado,
+      indicesCercados: indicesCercados, opcoesDeBando: opcoesDeBando, venceu: venceu,
+      jogarNaCerca: jogarNaCerca, decidirCompra: decidirCompra,
+      decidirBando: decidirBando, decidirMaoVazia: decidirMaoVazia,
+      aplicarAcao: aplicarAcao, escolherAcaoBot: escolherAcaoBot, sairDoJogo: sairDoJogo,
       versaoDoHtml: versaoDoHtml, deveAtualizar: deveAtualizar
     };
     return;
@@ -129,7 +493,9 @@
     estado: null, meuId: null, conexao: 'fechada',
     cliente: null, topico: null, chave: null, timers: [],
     ultimoEstadoEm: 0, entrouEm: 0, teste: false, toastTimer: null,
-    atualizacaoPendente: 0, recarregandoAtualizacao: false, verificandoAtualizacao: false
+    atualizacaoPendente: 0, recarregandoAtualizacao: false, verificandoAtualizacao: false,
+    selecionada: null, pendente: null, intencaoSeq: 0, aguardandoAcao: false,
+    intencoesVistas: {}, botChave: '', botTimer: null, testeIds: null
   };
   try { ui.apelido = localStorage.getItem('cubirds-apelido') || '';
     ui.personagem = personagemValido(localStorage.getItem('cubirds-personagem')); } catch (e) {}
@@ -221,12 +587,21 @@
       return ('0' + b.toString(16)).slice(-2);
     }).join('');
   }
+  function idParaSala(codigo) {
+    try {
+      var guardado = localStorage.getItem('cubirds-id-' + codigo);
+      if (guardado) return guardado;
+      var id = novoId();
+      localStorage.setItem('cubirds-id-' + codigo, id);
+      return id;
+    } catch (e) { return novoId(); }
+  }
   function limparTimers() {
     ui.timers.forEach(clearInterval); ui.timers = [];
   }
   function aCada(ms, fn) { ui.timers.push(setInterval(fn, ms)); }
 
-  /* Assets embutidos: publicar só index.html e app.js (vendor/mqtt.js já está no repositório). */
+  /* Assets da tela inicial embutidos; as cartas ficam em cartas.js. */
   var ASSETS = {
     'logo': 'data:image/webp;base64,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',
     'inicio/nuvem-a': 'data:image/webp;base64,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',
@@ -502,20 +877,261 @@
     document.getElementById('sair').addEventListener('click', sairDaSala);
   }
 
+  function cartaImg(carta, classe) {
+    var cartas = window.CUBIRDS_CARTAS || {};
+    var especie = especieDaCarta(carta);
+    return '<img class="' + (classe || '') + '" src="' + (cartas[carta] || cartas.verso || '') +
+      '" alt="' + esc(especie ? especiePorId(especie).nome : 'Carta') + '">';
+  }
+  function agruparPorEspecie(cartas) {
+    var grupos = {};
+    (cartas || []).forEach(function (carta) {
+      var e = especieDaCarta(carta);
+      if (!grupos[e]) grupos[e] = [];
+      grupos[e].push(carta);
+    });
+    return ESPECIES.filter(function (e) { return grupos[e.id]; }).map(function (e) {
+      return { especie: e, cartas: grupos[e.id] };
+    });
+  }
+  function colecaoResumoHtml(cartas) {
+    return agruparPorEspecie(cartas).map(function (g) {
+      return '<span class="chip-colecao" title="' + esc(g.especie.nome) +
+        '" style="background:' + g.especie.cor + '">' + g.cartas.length + '</span>';
+    }).join('');
+  }
+  function folhaDecisaoHtml(jogo) {
+    if (jogo.turnoId !== ui.meuId || jogo.etapa === 'jogar') return '';
+    var titulo = '', texto = '', escolhas = '';
+    if (jogo.etapa === 'comprar') {
+      titulo = 'Não cercou nenhum pássaro';
+      texto = 'Você pode comprar 2 cartas do monte ou não comprar.';
+      escolhas = '<button class="escolha principal" data-acao="comprar-sim">' +
+        cartaImg('verso', '') + '<span>Comprar 2 cartas</span></button>' +
+        '<button class="escolha" data-acao="comprar-nao"><span>Não comprar</span></button>';
+    } else if (jogo.etapa === 'bando') {
+      var opcoes = opcoesDeBando(jogo, ui.meuId);
+      titulo = 'Quer completar um bando?';
+      texto = opcoes.length
+        ? 'Só pode completar um bando por turno. Ao completar, usa todas as cartas daquela espécie que estão na sua mão.'
+        : 'Agora não dá para completar um bando.';
+      escolhas = opcoes.map(function (o) {
+        var carta = (jogo.maos[ui.meuId] || []).filter(function (c) {
+          return especieDaCarta(c) === o.especie;
+        })[0];
+        return '<button class="escolha' + (o.guarda === 2 ? ' principal' : '') +
+          '" data-acao="bando" data-especie="' + o.especie + '">' + cartaImg(carta, '') +
+          '<span>Completar bando de ' + esc(o.nome) + '<small>' + o.qtd +
+          ' na mão · guarda ' + o.guarda + ' na coleção · descarta ' +
+          (o.qtd - o.guarda) + '</small></span></button>';
+      }).join('') + '<button class="escolha" data-acao="bando-nao"><span>' +
+        (opcoes.length ? 'Não completar bando agora' : 'Continuar') + '</span></button>';
+    } else if (jogo.etapa === 'mao-vazia') {
+      titulo = 'Sua mão acabou';
+      texto = 'Você pode comprar 2 cartas e continuar a rodada, ou começar uma nova rodada com todos recebendo 8 cartas. As cercas e coleções continuam.';
+      escolhas = '<button class="escolha principal" data-acao="mao-comprar">' +
+        cartaImg('verso', '') + '<span>Comprar 2 e continuar</span></button>' +
+        '<button class="escolha" data-acao="mao-nova"><span>Nova rodada para todos</span></button>';
+    } else if (jogo.etapa === 'fim') {
+      var venceuEu = jogo.vencedorId === ui.meuId;
+      titulo = venceuEu ? 'Você venceu!' : nomeDoJogador(ui.estado, jogo.vencedorId) + ' venceu!';
+      texto = 'Coleção vencedora: 7 espécies diferentes ou 2 espécies com pelo menos 3 cartas.';
+      escolhas = '<button class="escolha principal" data-acao="sair"><span>Sair da sala</span></button>';
+    }
+    if (!titulo) return '';
+    return '<div class="folha-fundo"><div class="folha" role="dialog" aria-modal="true"><h2>' +
+      esc(titulo) + '</h2><p>' + esc(texto) + '</p><div class="escolhas">' + escolhas +
+      '</div></div></div>';
+  }
   function renderJogo() {
     ui.tela = 'jogo';
-    $app.innerHTML = '<main class="tela-simples">' + elementosHtml() +
-      (PREVIA ? '<p class="previaselo">PRÉVIA PARA APROVAÇÃO</p>' : '') +
-      logoHtml() +
-      '<p class="sub">Sala ' + esc(ui.estado.codigo) + '</p>' +
-      '<div class="cartao">' +
-        statusHtml() +
-        jogadoresHtml() +
-        '<p class="aguardando">A parte interna do jogo entra na próxima etapa.</p>' +
-        '<div class="acoes"><button class="btn-sair" id="sair">Sair da sala</button></div>' +
-      '</div>' +
-      '<footer class="rodape"><b>versão ' + VERSAO + '</b></footer></main>';
+    var jogo = ui.estado.jogo;
+    if (!jogo) {
+      $app.innerHTML = '<main class="tela-simples">' + elementosHtml() + logoHtml() +
+        '<div class="cartao"><p class="aguardando">Preparando a partida…</p></div></main>';
+      return;
+    }
+    var eu = ui.estado.jogadores.filter(function (j) { return j.id === ui.meuId; })[0] ||
+      ui.estado.jogadores[0];
+    var adversarios = ui.estado.jogadores.filter(function (j) { return j.id !== eu.id; });
+    var minhaVez = jogo.turnoId === ui.meuId && jogo.etapa === 'jogar' && !ui.aguardandoAcao;
+    if (!minhaVez) { ui.selecionada = null; ui.pendente = null; }
+    var status = esc(jogo.mensagem || '');
+    if (ui.aguardandoAcao) status = 'Enviando sua jogada…';
+    else if (jogo.etapa === 'jogar' && jogo.turnoId === ui.meuId) {
+      status = ui.pendente ? '' : (ui.selecionada
+        ? 'Agora toque numa ponta de cerca.'
+        : 'Sua vez: toque numa espécie da sua mão.');
+    }
+    if (ui.pendente && ui.selecionada) {
+      var cercadas = indicesCercados(jogo.cercas[ui.pendente.cerca], ui.selecionada,
+        ui.pendente.lado).length;
+      status = '<span>' + (cercadas ? 'Vai cercar ' + cercadas +
+        (cercadas === 1 ? ' carta.' : ' cartas.') : 'Não vai cercar nenhuma.') +
+        '</span><button id="confirmar-jogada">confirmar</button>' +
+        '<button class="fantasma" id="trocar-jogada">trocar</button>';
+    }
+    var descarteTopo = jogo.descarte.length ? jogo.descarte[jogo.descarte.length - 1] : 'verso';
+    $app.innerHTML = '<main class="tela-jogo">' +
+       '<header class="jogo-topo">' +
+        (ui.teste ? '<button class="alternar-jogador" id="alternar-jogador" aria-label="Alternar jogador">⇄ ' + esc(eu.nome) + '</button>' : '') +
+        logoHtml() +
+        '<div class="pilhas">' +
+          '<div class="pilha" title="Monte">' + cartaImg('verso', '') + '<b>' + jogo.monte.length + '</b></div>' +
+          '<div class="pilha" title="Descarte">' + cartaImg(descarteTopo, '') + '<b>' + jogo.descarte.length + '</b></div>' +
+          '<button class="jogo-sair" id="sair">sair</button>' +
+        '</div></header>' +
+      '<section class="adversarios" style="grid-template-columns:repeat(' +
+        Math.max(1, adversarios.length) + ',1fr)">' +
+        adversarios.map(function (j) {
+          return '<div class="adversario' + (jogo.turnoId === j.id ? ' vez' : '') + '">' +
+            personagemParadoHtml(j.personagem) +
+            '<div class="adversario-dados"><div class="adversario-nome">' + esc(j.nome) +
+            ' · <span>' + (jogo.maos[j.id] || []).length + ' na mão</span></div>' +
+            '<div class="chips-colecao">' + colecaoResumoHtml(jogo.colecoes[j.id]) +
+            '</div></div></div>';
+        }).join('') + '</section>' +
+      '<div class="jogo-status" role="status">' + status + '</div>' +
+      '<section class="cercas">' + jogo.cercas.map(function (cerca, r) {
+        var cercados = ui.pendente && ui.pendente.cerca === r && ui.selecionada
+          ? indicesCercados(cerca, ui.selecionada, ui.pendente.lado) : [];
+        var sobrepor = cerca.length <= 3 ? 4 : cerca.length <= 5 ? -14 :
+          cerca.length <= 7 ? -25 : -34;
+        return '<div class="cerca">' +
+          '<button class="ponta esquerda' + (ui.selecionada ? ' pronta' : '') +
+            (ui.pendente && ui.pendente.cerca === r && ui.pendente.lado === 'esquerda' ? ' escolhida' : '') +
+            '" data-cerca="' + r + '" data-lado="esquerda" aria-label="Ponta esquerda da cerca ' + (r + 1) + '">‹</button>' +
+          '<div class="cerca-cartas">' + cerca.map(function (carta, i) {
+            var classes = 'carta-cerca' +
+              (cercados.indexOf(i) >= 0 ? ' cercada' : '') +
+              (ui.selecionada && especieDaCarta(carta) === ui.selecionada ? ' igual' : '');
+            return '<span class="' + classes + '" style="margin-left:' +
+              (i ? sobrepor : 0) + 'px;z-index:' + i + '">' + cartaImg(carta, '') + '</span>';
+          }).join('') + '</div>' +
+          '<button class="ponta direita' + (ui.selecionada ? ' pronta' : '') +
+            (ui.pendente && ui.pendente.cerca === r && ui.pendente.lado === 'direita' ? ' escolhida' : '') +
+            '" data-cerca="' + r + '" data-lado="direita" aria-label="Ponta direita da cerca ' + (r + 1) + '">›</button>' +
+          '</div>';
+      }).join('') + '</section>' +
+      (function () {
+        var conta = contarEspecies(jogo.colecoes[eu.id] || []);
+        var valores = Object.keys(conta).map(function (k) { return conta[k]; });
+        return '<section class="minha-colecao">' + personagemParadoHtml(eu.personagem) +
+          '<div class="colecao-titulo">sua coleção</div><div class="colecao-cartas">' +
+          agruparPorEspecie(jogo.colecoes[eu.id]).map(function (g) {
+            return '<span class="carta-colecao" title="' + esc(g.especie.nome) + '">' +
+              cartaImg(g.cartas[0], '') + '<b>' + g.cartas.length + '</b></span>';
+          }).join('') + '</div><div class="colecao-meta">' + valores.length +
+          '/7 espécies<br>' + valores.filter(function (v) { return v >= 3; }).length +
+          '/2 trios</div></section>';
+      })() +
+      '<section class="minha-mao"><div class="mao-rotulo"><span>sua mão — toque numa espécie</span><span>' +
+        (jogo.maos[eu.id] || []).length + ' cartas · rodada ' + jogo.rodada + ' · versão ' + VERSAO +
+        '</span></div><div class="mao-grupos">' +
+        agruparPorEspecie(jogo.maos[eu.id]).map(function (g) {
+          var bando = g.cartas.length >= g.especie.grande ? 'bando grande' :
+            g.cartas.length >= g.especie.pequeno ? 'bando pequeno' : '';
+          return '<button class="grupo-mao' + (ui.selecionada === g.especie.id ? ' sel' : '') +
+            '" data-especie="' + g.especie.id + '" ' + (minhaVez ? '' : 'disabled') + '>' +
+            '<span class="pilha-mao">' + g.cartas.slice(0, 3).map(function (carta, i) {
+              return '<span style="left:' + (i * 5) + 'px;top:' + (i * 2) + 'px;z-index:' + i + '">' +
+                cartaImg(carta, '') + '</span>';
+            }).join('') + '</span><b>' + g.cartas.length + '</b><small>' +
+            esc(g.especie.nome) + (bando ? '<br>' + bando : '') + '</small></button>';
+        }).join('') + '</div></section>' +
+      folhaDecisaoHtml(jogo) + '</main>';
     document.getElementById('sair').addEventListener('click', sairDaSala);
+    var alternar = document.getElementById('alternar-jogador');
+    if (alternar) alternar.addEventListener('click', alternarJogadorTeste);
+    Array.prototype.forEach.call(document.querySelectorAll('.grupo-mao'), function (btn) {
+      btn.addEventListener('click', function () {
+        if (!minhaVez) return;
+        ui.selecionada = ui.selecionada === btn.dataset.especie ? null : btn.dataset.especie;
+        ui.pendente = null;
+        renderJogo();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.ponta'), function (btn) {
+      btn.addEventListener('click', function () {
+        if (!minhaVez || !ui.selecionada) return;
+        var cerca = Number(btn.dataset.cerca), lado = btn.dataset.lado;
+        if (ui.pendente && ui.pendente.cerca === cerca && ui.pendente.lado === lado) {
+          enviarAcao({ tipo: 'jogar', especie: ui.selecionada, cerca: cerca, lado: lado });
+        } else {
+          ui.pendente = { cerca: cerca, lado: lado };
+          renderJogo();
+        }
+      });
+    });
+    var confirmar = document.getElementById('confirmar-jogada');
+    if (confirmar) confirmar.addEventListener('click', function () {
+      enviarAcao({ tipo: 'jogar', especie: ui.selecionada,
+        cerca: ui.pendente.cerca, lado: ui.pendente.lado });
+    });
+    var trocar = document.getElementById('trocar-jogada');
+    if (trocar) trocar.addEventListener('click', function () {
+      ui.pendente = null; renderJogo();
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-acao]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var acao = btn.dataset.acao;
+        if (acao === 'sair') return sairDaSala();
+        if (acao === 'comprar-sim') enviarAcao({ tipo: 'comprar', comprar: true });
+        else if (acao === 'comprar-nao') enviarAcao({ tipo: 'comprar', comprar: false });
+        else if (acao === 'bando') enviarAcao({ tipo: 'bando', especie: btn.dataset.especie });
+        else if (acao === 'bando-nao') enviarAcao({ tipo: 'bando', especie: null });
+        else if (acao === 'mao-comprar') enviarAcao({ tipo: 'mao-vazia', escolha: 'comprar' });
+        else if (acao === 'mao-nova') enviarAcao({ tipo: 'mao-vazia', escolha: 'nova-rodada' });
+      });
+    });
+    agendarBot();
+  }
+  function alternarJogadorTeste() {
+    if (!ui.teste || !ui.testeIds || !ui.estado) return;
+    ui.meuId = ui.meuId === ui.testeIds[0] ? ui.testeIds[1] : ui.testeIds[0];
+    ui.selecionada = null; ui.pendente = null; ui.aguardandoAcao = false;
+    render();
+  }
+  function ehBot(id) {
+    return PREVIA && (id === 'convidado-previa' || id === 'anfitriao-previa');
+  }
+  function agendarBot() {
+    var jogo = ui.estado && ui.estado.jogo;
+    if (!jogo || jogo.etapa === 'fim' || !ehBot(jogo.turnoId)) return;
+    var chave = ui.estado.seq + ':' + jogo.turnoId + ':' + jogo.etapa;
+    if (ui.botChave === chave) return;
+    ui.botChave = chave;
+    clearTimeout(ui.botTimer);
+    ui.botTimer = setTimeout(function () {
+      if (!ui.estado || !ui.estado.jogo || ui.estado.jogo.turnoId !== jogo.turnoId) return;
+      var acao = escolherAcaoBot(ui.estado, jogo.turnoId);
+      if (!acao) return;
+      var r = aplicarAcao(ui.estado, jogo.turnoId, acao);
+      if (r.ok) { ui.estado.seq++; render(); publicarEstado(true); }
+    }, 750);
+  }
+  function enviarAcao(acao) {
+    if (ui.aguardandoAcao) return;
+    ui.selecionada = null; ui.pendente = null;
+    if (souAnfitriao() || ui.teste || PREVIA) {
+      var r = aplicarAcao(ui.estado, ui.meuId, acao);
+      if (!r.ok) { toast(r.erro); render(); return; }
+      ui.estado.seq++;
+      render();
+      publicarEstado(true);
+      return;
+    }
+    ui.aguardandoAcao = true;
+    ui.intencaoSeq++;
+    publicar({ tipo: 'acao', id: ui.meuId, intencao: ui.intencaoSeq, acao: acao });
+    render();
+    setTimeout(function () {
+      if (ui.aguardandoAcao) {
+        ui.aguardandoAcao = false;
+        toast('O anfitrião ainda não respondeu. Tente de novo.');
+        render();
+      }
+    }, 8000);
   }
   function render() {
     if (!ui.estado) return renderInicio();
@@ -549,9 +1165,10 @@
   function criarSala() {
     var nome = apelidoValido();
     if (!nome) return;
-    ui.meuId = novoId();
-    ui.teste = false;
-    ui.estado = novoEstado(gerarCodigo(), { id: ui.meuId, nome: nome, personagem: ui.personagem });
+    ui.teste = false; ui.testeIds = null;
+    var codigoNovo = gerarCodigo();
+    ui.meuId = idParaSala(codigoNovo);
+    ui.estado = novoEstado(codigoNovo, { id: ui.meuId, nome: nome, personagem: ui.personagem });
     ui.entrouEm = Date.now();
     render();
     if (PREVIA) return simularConvidado();
@@ -567,16 +1184,17 @@
       if (el) { el.classList.add('tremer'); el.focus(); }
       return;
     }
-    ui.meuId = novoId();
+    ui.meuId = idParaSala(codigo);
     ui.entrouEm = Date.now();
     if (codigo === CODIGO_TESTE) {
       ui.teste = true;
-      ui.estado = novoEstado(CODIGO_TESTE, { id: ui.meuId, nome: nome, personagem: ui.personagem });
+      ui.testeIds = [ui.meuId, 'jogador-2-teste'];
+      ui.estado = novoEstado(CODIGO_TESTE, { id: ui.meuId, nome: 'Jogador 1', personagem: ui.personagem });
       adicionarJogador(ui.estado, { id: 'jogador-2-teste', nome: 'Jogador 2', personagem: ui.personagem === 'coruja' ? 'flamingo' : 'coruja' });
       render();
       return;
     }
-    ui.teste = false;
+    ui.teste = false; ui.testeIds = null;
     /* Estado provisório até o anfitrião responder com o hall de verdade. */
     ui.estado = {
       fase: 'hall', codigo: codigo, seq: 0,
@@ -597,7 +1215,7 @@
   function sairDaSala() {
     if (ui.estado && !ui.teste && !PREVIA) {
       if (ui.estado.anfitriaoId === ui.meuId && ui.estado.jogadores.length > 1) {
-        removerJogador(ui.estado, ui.meuId);
+        sairDoJogo(ui.estado, ui.meuId);
         ui.estado.seq++;
         publicarEstado(true);
       } else {
@@ -606,11 +1224,13 @@
     }
     var cliente = ui.cliente;
     limparTimers();
+    clearTimeout(ui.botTimer); ui.botChave = '';
     ui.cliente = null; ui.conexao = 'fechada';
     if (cliente) setTimeout(function () {
       try { cliente.end(true); } catch (e) {}
     }, 500);
-    ui.estado = null; ui.meuId = null; ui.teste = false;
+    ui.estado = null; ui.meuId = null; ui.teste = false; ui.testeIds = null;
+    ui.selecionada = null; ui.pendente = null; ui.aguardandoAcao = false;
     renderInicio();
   }
 
@@ -710,13 +1330,12 @@
         }
         return;
       }
-      var igual = novo.seq === ui.estado.seq && novo.fase === ui.estado.fase &&
-        novo.anfitriaoId === ui.estado.anfitriaoId &&
-        JSON.stringify(novo.jogadores) === JSON.stringify(ui.estado.jogadores);
+      var igual = JSON.stringify(novo) === JSON.stringify(ui.estado);
       if (igual) { ui.ultimoEstadoEm = Date.now(); return; }
       if (novo.seq >= ui.estado.seq) {
         var antes = ui.estado.jogadores.length;
         ui.estado = novo;
+        ui.aguardandoAcao = false;
         ui.ultimoEstadoEm = Date.now();
         render();
         if (euEstou && novo.jogadores.length > antes && novo.fase === 'hall') {
@@ -742,8 +1361,22 @@
         publicar({ tipo: 'recusa', para: msg.id, erro: r.erro });
       }
     }
+    if (msg.tipo === 'acao' && msg.id && msg.id !== ui.meuId) {
+      var chaveIntencao = msg.id + ':' + msg.intencao;
+      if (ui.intencoesVistas[chaveIntencao]) { publicarEstado(true); return; }
+      ui.intencoesVistas[chaveIntencao] = true;
+      var resultado = aplicarAcao(ui.estado, String(msg.id).slice(0, 40), msg.acao || {});
+      if (resultado.ok) {
+        ui.estado.seq++;
+        publicarEstado(true);
+        render();
+      } else {
+        publicar({ tipo: 'recusa-acao', para: msg.id, erro: resultado.erro });
+        publicarEstado(true);
+      }
+    }
     if (msg.tipo === 'sair' && msg.id) {
-      removerJogador(ui.estado, msg.id);
+      sairDoJogo(ui.estado, msg.id);
       ui.estado.seq++;
       publicarEstado(true);
       render();
@@ -777,6 +1410,12 @@
       });
       cliente.on('message', function (topico, payload) {
         decifrar(payload.toString()).then(function (msg) {
+          if (msg && msg.tipo === 'recusa-acao' && msg.para === ui.meuId) {
+            ui.aguardandoAcao = false;
+            toast(msg.erro || 'Essa jogada não valeu.');
+            render();
+            return;
+          }
           if (msg && msg.tipo === 'recusa' && msg.para === ui.meuId) {
             toast(msg.erro || 'Não deu para entrar nessa sala.');
             desconectar(); ui.estado = null; renderInicio();
