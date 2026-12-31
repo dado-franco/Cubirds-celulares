@@ -1,8 +1,8 @@
-/* Cubirds v42 — atualização automática do web app.
+/* Cubirds v44 — atualização automática do web app.
    Network-first: com internet, sempre busca a versão nova no servidor;
    o cache só entra como reserva quando está sem internet. */
 'use strict';
-var CACHE = 'cubirds-v43';
+var CACHE = 'cubirds-v44';
 
 self.addEventListener('install', function (event) {
   event.waitUntil(self.skipWaiting());

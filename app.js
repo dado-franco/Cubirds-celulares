@@ -1,4 +1,4 @@
-/* Cubirds v43 — "é a sua vez" em texto branco negrito, com contorno vermelho piscante ao redor das letras e sem caixa atrás; v42 — coleção com as cartas das espécies lado a lado, sem uma cobrir a outra (o flamingo e o número do conjunto ficam inteiros e visíveis); v41 — "é a sua vez" sem caixinha: letras vermelhas iluminadas, com aura difusa e brilho atravessando o texto, piscando sobre a barra cinza; v40 — coleção sem uma carta cobrindo a outra e número de cada bando visível; manual visual na tela inicial, com logo oficial, cartas reais e exemplos didáticos; v39 — bando pequeno ou grande em caixinha legível, na largura da carta e dentro da mão; "é a sua vez" em branco negrito sobre fundo vermelho sofisticado piscando, na barra cinza; v38 — descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
+/* Cubirds v44 — copiar código e copiar convite menores e discretos, numa fileirinha logo abaixo do código da sala, fora das ações principais; v43 — "é a sua vez" em texto branco negrito, com contorno vermelho piscante ao redor das letras e sem caixa atrás; v42 — coleção com as cartas das espécies lado a lado, sem uma cobrir a outra (o flamingo e o número do conjunto ficam inteiros e visíveis); v41 — "é a sua vez" sem caixinha: letras vermelhas iluminadas, com aura difusa e brilho atravessando o texto, piscando sobre a barra cinza; v40 — coleção sem uma carta cobrindo a outra e número de cada bando visível; manual visual na tela inicial, com logo oficial, cartas reais e exemplos didáticos; v39 — bando pequeno ou grande em caixinha legível, na largura da carta e dentro da mão; "é a sua vez" em branco negrito sobre fundo vermelho sofisticado piscando, na barra cinza; v38 — descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
    jogo, sem voos simultâneos para lugares diferentes; v36 — barra da
    sua vez cinza, com o "é a sua vez" maior em vermelho piscando;
    v35 — sair só com a portinha e o SAIR, um pouco maior,
@@ -18,7 +18,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 43;
+  var VERSAO = 44;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -1314,15 +1314,15 @@
         '<p class="codigo-legenda">Código da sala</p>' +
         '<p class="codigo-grande">' + esc(ui.estado.codigo) + '</p>' +
         '<p class="codigo-legenda">Passe o código para as pessoas entrarem.</p>' +
+        '<div class="copiar-discreto">' +
+          '<button class="btn-copiar-discreto" id="copiar-codigo">Copiar código</button>' +
+          '<button class="btn-copiar-discreto" id="copiar-link">Copiar convite</button>' +
+        '</div>' +
         statusHtml() +
         jogadoresHtml() +
         (ui.estado.jogadores.length < 2
           ? '<p class="aguardando">Aguardando as pessoas entrarem…</p>' : '') +
         '<div class="acoes">' +
-          '<div class="acoes-duplas">' +
-            '<button class="btn-secundario" id="copiar-codigo">Copiar código</button>' +
-            '<button class="btn-secundario" id="copiar-link">Copiar convite</button>' +
-          '</div>' +
           (souAnfitriao
             ? '<button class="btn-criar" id="comecar"' + (pode ? '' : ' disabled') +
               '>Começar o jogo</button>'
