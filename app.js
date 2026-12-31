@@ -1,9 +1,10 @@
-/* Cubirds v12 — tela inicial, salas, hall e parte interna completa.
+/* Cubirds v13 — pilhas agrupadas, arrastar para encaixar, menu no logo
+   e animações dos movimentos reais das cartas.
    Quem cria a sala é o anfitrião e guarda a verdade da partida: os outros
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 12;
+  var VERSAO = 13;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -168,6 +169,64 @@
       var e = especieDaCarta(c); if (e) conta[e] = (conta[e] || 0) + 1;
     });
     return conta;
+  }
+  /* Pilhas da cerca: espécies iguais e vizinhas viram uma pilha só, com
+     contador. Para jogar só importa a ordem das espécies, então uma
+     fileira de 24 pássaros continua legível sem lupa. */
+  function agruparConsecutivas(cerca) {
+    var pilhas = [];
+    (cerca || []).forEach(function (carta, i) {
+      var especie = especieDaCarta(carta);
+      var ultima = pilhas[pilhas.length - 1];
+      if (ultima && ultima.especie === especie) {
+        ultima.cartas.push(carta); ultima.indices.push(i);
+      } else {
+        pilhas.push({ especie: especie, cartas: [carta], indices: [i] });
+      }
+    });
+    return pilhas;
+  }
+  /* Onde cada carta estava e para onde foi entre dois estados do jogo.
+     É isso que alimenta as animações: a carta voa de onde ela realmente
+     saiu para onde ela realmente chegou (mão do oponente para a cerca,
+     cartas cercadas para a mão de quem pegou, monte para a mão etc.). */
+  function locaisDasCartas(jogo) {
+    var locais = {};
+    if (!jogo) return locais;
+    (jogo.monte || []).forEach(function (c) { locais[c] = 'monte'; });
+    (jogo.descarte || []).forEach(function (c) { locais[c] = 'descarte'; });
+    (jogo.cercas || []).forEach(function (cerca, r) {
+      cerca.forEach(function (c) { locais[c] = 'cerca:' + r; });
+    });
+    Object.keys(jogo.maos || {}).forEach(function (id) {
+      jogo.maos[id].forEach(function (c) { locais[c] = 'mao:' + id; });
+    });
+    Object.keys(jogo.colecoes || {}).forEach(function (id) {
+      jogo.colecoes[id].forEach(function (c) { locais[c] = 'colecao:' + id; });
+    });
+    return locais;
+  }
+  function movimentosEntre(antes, depois) {
+    if (!depois) return [];
+    var de = locaisDasCartas(antes), para = locaisDasCartas(depois);
+    var movimentos = [];
+    Object.keys(para).forEach(function (carta) {
+      var origem = de[carta] || 'monte';
+      if (origem !== para[carta]) {
+        movimentos.push({ carta: carta, de: origem, para: para[carta] });
+      }
+    });
+    function prioridade(m) {
+      if (m.para.indexOf('cerca:') === 0) return 0;
+      if (m.de.indexOf('cerca:') === 0) return 1;
+      if (m.para.indexOf('colecao:') === 0) return 2;
+      if (m.de === 'monte') return 3;
+      if (m.para === 'descarte') return 4;
+      return 5;
+    }
+    return movimentos.sort(function (a, b) {
+      return prioridade(a) - prioridade(b);
+    });
   }
   function indicesCercados(cerca, especie, lado) {
     var iguais = [];
@@ -478,7 +537,9 @@
       jogarNaCerca: jogarNaCerca, decidirCompra: decidirCompra,
       decidirBando: decidirBando, decidirMaoVazia: decidirMaoVazia,
       aplicarAcao: aplicarAcao, escolherAcaoBot: escolherAcaoBot, sairDoJogo: sairDoJogo,
-      versaoDoHtml: versaoDoHtml, deveAtualizar: deveAtualizar
+      versaoDoHtml: versaoDoHtml, deveAtualizar: deveAtualizar,
+      agruparConsecutivas: agruparConsecutivas,
+      movimentosEntre: movimentosEntre
     };
     return;
   }
@@ -495,7 +556,9 @@
     ultimoEstadoEm: 0, entrouEm: 0, teste: false, toastTimer: null,
     atualizacaoPendente: 0, recarregandoAtualizacao: false, verificandoAtualizacao: false,
     selecionada: null, pendente: null, intencaoSeq: 0, aguardandoAcao: false,
-    intencoesVistas: {}, botChave: '', botTimer: null, testeIds: null
+    intencoesVistas: {}, botChave: '', botTimer: null, testeIds: null,
+    menuAberto: false, cartaAmpliada: null, ultimoJogo: null,
+    ultimoMeuId: null, suprimirAnimacao: {}, arrasto: null
   };
   try { ui.apelido = localStorage.getItem('cubirds-apelido') || '';
     ui.personagem = personagemValido(localStorage.getItem('cubirds-personagem')); } catch (e) {}
@@ -943,7 +1006,248 @@
       esc(titulo) + '</h2><p>' + esc(texto) + '</p><div class="escolhas">' + escolhas +
       '</div></div></div>';
   }
+
+  /* Menu do logo: placar e convite não cabem mais na tela do jogo, então
+     moram aqui, como no Odin. */
+  function menuHtml(jogo, eu) {
+    if (!ui.menuAberto) return '';
+    var linhas = ui.estado.jogadores.map(function (j) {
+      var conta = contarEspecies(jogo.colecoes[j.id] || []);
+      var valores = Object.keys(conta).map(function (k) { return conta[k]; });
+      return '<div class="placar-linha' + (jogo.turnoId === j.id ? ' vez' : '') + '">' +
+        personagemParadoHtml(j.personagem) +
+        '<div class="placar-dados"><div class="placar-nome">' + esc(j.nome) +
+        (j.id === eu.id ? ' <span class="selo voce">você</span>' : '') +
+        (j.id === ui.estado.anfitriaoId ? ' <span class="selo">anfitrião</span>' : '') +
+        (jogo.turnoId === j.id ? ' <span class="selo vez-selo">vez</span>' : '') +
+        '</div><div class="chips-colecao">' + colecaoResumoHtml(jogo.colecoes[j.id]) +
+        '</div></div><div class="placar-numeros">' +
+        (jogo.maos[j.id] || []).length + ' na mão<br>' + valores.length +
+        '/7 espécies · ' + valores.filter(function (v) { return v >= 3; }).length +
+        '/2 trios</div></div>';
+    }).join('');
+    return '<div class="menu-fundo" id="menu-fundo"><div class="menu-jogo" role="dialog" aria-modal="true">' +
+      logoHtml() + '<h2>Placar</h2><div class="placar">' + linhas + '</div>' +
+      '<h2>Convite</h2><p class="menu-codigo">Código da sala: <b>' +
+      esc(ui.estado.codigo) + '</b></p>' +
+      '<div class="acoes-duplas">' +
+      '<button class="btn-secundario" id="menu-copiar-codigo">Copiar código</button>' +
+      '<button class="btn-secundario" id="menu-copiar-link">Copiar convite</button></div>' +
+      '<div class="acoes-duplas menu-acoes">' +
+      '<button class="btn-secundario" id="menu-fechar">Fechar</button>' +
+      '<button class="btn-sair" id="menu-sair">Sair da sala</button></div>' +
+      '</div></div>';
+  }
+  /* Pressionar uma carta da mesa amplia: nome, quantas tem na pilha e o
+     tamanho do bando daquela espécie. */
+  function cartaAmpliadaHtml() {
+    var amp = ui.cartaAmpliada;
+    if (!amp) return '';
+    var especie = especiePorId(especieDaCarta(amp.carta));
+    if (!especie) return '';
+    return '<div class="zoom-fundo" id="zoom-fundo"><div class="zoom-carta" role="dialog" aria-modal="true">' +
+      cartaImg(amp.carta, '') + '<div class="zoom-nome">' + esc(especie.nome) +
+      (amp.qtd > 1 ? ' <b>×' + amp.qtd + ' nesta pilha</b>' : '') + '</div>' +
+      '<p>Bando pequeno com ' + especie.pequeno + ' cartas · bando grande com ' +
+      especie.grande + ' cartas.<br>Toque para fechar.</p></div></div>';
+  }
+  /* Retângulos da tela antes/depois da troca de estado, para as cartas
+     voarem de onde saíram para onde chegaram. */
+  function capturarRetangulos() {
+    var r = { cartas: {}, maoEspecies: {}, colecaoEspecies: {}, jogadores: {},
+      pilhas: {}, mao: null, colecao: null };
+    function guardar(el) { return el ? el.getBoundingClientRect() : null; }
+    Array.prototype.forEach.call(document.querySelectorAll('.pilha-cerca'), function (el) {
+      var rect = guardar(el);
+      (el.dataset.cartas || '').split(',').forEach(function (c) { r.cartas[c] = rect; });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.grupo-mao'), function (el) {
+      r.maoEspecies[el.dataset.especie] = guardar(el);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.carta-colecao'), function (el) {
+      r.colecaoEspecies[el.dataset.especie] = guardar(el);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.adversario'), function (el) {
+      r.jogadores[el.dataset.jogador] = guardar(el);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pilha]'), function (el) {
+      r.pilhas[el.dataset.pilha] = guardar(el);
+    });
+    r.logo = guardar(document.querySelector('.logo-topo'));
+    r.mao = guardar(document.querySelector('.minha-mao'));
+    r.colecao = guardar(document.querySelector('.minha-colecao'));
+    return r;
+  }
+  function retanguloDoLocal(local, carta, rects) {
+    if (!local || !rects) return null;
+    var especie = especieDaCarta(carta);
+    if (local.indexOf('cerca:') === 0) return rects.cartas[carta] || null;
+    if (local === 'monte' || local === 'descarte') return rects.pilhas[local] || null;
+    var id = local.split(':')[1];
+    if (local.indexOf('mao:') === 0) {
+      return id === ui.meuId
+        ? (rects.maoEspecies[especie] || rects.mao)
+        : (rects.jogadores[id] || null);
+    }
+    if (local.indexOf('colecao:') === 0) {
+      return id === ui.meuId
+        ? (rects.colecaoEspecies[especie] || rects.colecao)
+        : (rects.jogadores[id] || null);
+    }
+    return null;
+  }
+  function animarMovimentos(movimentos, rectsAntes) {
+    if (!movimentos || !movimentos.length || !rectsAntes) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (document.hidden) return;
+    var rectsDepois = capturarRetangulos();
+    var agora = Date.now();
+    var lista = movimentos.filter(function (m) {
+      /* Carta arrastada pela própria pessoa já chegou na mão dela: não voa de novo. */
+      return !(ui.suprimirAnimacao[m.carta] && agora - ui.suprimirAnimacao[m.carta] < 8000);
+    }).slice(0, 24);
+    lista.forEach(function (m, i) {
+      var de = retanguloDoLocal(m.de, m.carta, rectsAntes) ||
+        rectsAntes.pilhas.monte || rectsAntes.logo || rectsAntes.mao;
+      var para = retanguloDoLocal(m.para, m.carta, rectsDepois) ||
+        rectsDepois.pilhas.monte || rectsDepois.mao;
+      if (!de || !para) return;
+      var largura = Math.max(34, Math.min(62, para.width || 54));
+      var altura = largura / 0.716;
+      var x0 = de.left + de.width / 2 - largura / 2;
+      var y0 = de.top + de.height / 2 - altura / 2;
+      var x1 = para.left + para.width / 2 - largura / 2;
+      var y1 = para.top + para.height / 2 - altura / 2;
+      if (Math.abs(x1 - x0) < 4 && Math.abs(y1 - y0) < 4) return;
+      /* Compra do oponente mostra o verso: a carta dele é segredo. */
+      var mostrar = (m.de === 'monte' && m.para.indexOf('mao:') === 0 &&
+        m.para !== 'mao:' + ui.meuId) ? 'verso' : m.carta;
+      var clone = document.createElement('div');
+      clone.className = 'carta-voando';
+      clone.innerHTML = cartaImg(mostrar, '');
+      clone.style.width = largura + 'px';
+      clone.style.height = altura + 'px';
+      clone.style.left = x0 + 'px';
+      clone.style.top = y0 + 'px';
+      document.body.appendChild(clone);
+      var atraso = Math.min(i * 45, 720);
+      requestAnimationFrame(function () {
+        clone.style.transitionDelay = atraso + 'ms';
+        clone.style.transform = 'translate(' + (x1 - x0) + 'px,' + (y1 - y0) +
+          'px) rotate(' + (i % 2 ? 2 : -2) + 'deg)';
+      });
+      setTimeout(function () {
+        clone.style.opacity = '0';
+        setTimeout(function () { clone.remove(); }, 160);
+      }, atraso + 560);
+    });
+  }
+  /* Arrastar a própria espécie até a ponta da cerca. Enquanto arrasta,
+     a ponta acende e as cartas que seriam cercadas sobem, igual à prévia
+     do toque. Soltar na ponta joga; soltar fora volta para a mão. */
+  function ligarArrasto(btn, minhaVez) {
+    btn.addEventListener('pointerdown', function (ev) {
+      if (!minhaVez || ui.arrasto) return;
+      ui.arrasto = { especie: btn.dataset.especie, btn: btn, ativo: false,
+        inicioX: ev.clientX, inicioY: ev.clientY, clone: null, ponta: null,
+        pointerId: ev.pointerId };
+      try { btn.setPointerCapture(ev.pointerId); } catch (e) {}
+    });
+    btn.addEventListener('pointermove', function (ev) {
+      var a = ui.arrasto;
+      if (!a || a.btn !== btn || ev.pointerId !== a.pointerId) return;
+      var dx = ev.clientX - a.inicioX, dy = ev.clientY - a.inicioY;
+      if (!a.ativo) {
+        if (Math.sqrt(dx * dx + dy * dy) < 9) return;
+        a.ativo = true;
+        ui.selecionada = a.especie; ui.pendente = null;
+        btn.classList.add('sel');
+        var cartas = (ui.estado.jogo.maos[ui.meuId] || []).filter(function (c) {
+          return especieDaCarta(c) === a.especie;
+        });
+        a.cartas = cartas;
+        var clone = document.createElement('div');
+        clone.className = 'carta-arrastando';
+        clone.innerHTML = cartas.slice(0, 3).map(function (carta, i) {
+          return '<span style="left:' + (i * 6) + 'px;top:' + (i * 3) +
+            'px;z-index:' + i + '">' + cartaImg(carta, '') + '</span>';
+        }).join('') + '<b>' + cartas.length + '</b>';
+        document.body.appendChild(clone);
+        a.clone = clone;
+        Array.prototype.forEach.call(document.querySelectorAll('.ponta'), function (p) {
+          p.classList.add('pronta');
+          if (!p.querySelector('.ponta-fantasma')) {
+            var fantasma = document.createElement('span');
+            fantasma.className = 'ponta-fantasma';
+            fantasma.innerHTML = cartaImg(cartas[0], '');
+            p.insertBefore(fantasma, p.firstChild);
+          }
+        });
+      }
+      a.clone.style.left = (ev.clientX - 31) + 'px';
+      a.clone.style.top = (ev.clientY - 62) + 'px';
+      a.clone.style.transform = 'rotate(' + Math.max(-7, Math.min(7, dx / 14)) + 'deg)';
+      var sob = document.elementFromPoint(ev.clientX, ev.clientY);
+      var ponta = sob && sob.closest ? sob.closest('.ponta') : null;
+      if (ponta !== a.ponta) {
+        a.ponta = ponta;
+        Array.prototype.forEach.call(document.querySelectorAll('.ponta'), function (p) {
+          p.classList.toggle('alvo', p === ponta);
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('.pilha-cerca.cercada'),
+          function (el) { el.classList.remove('cercada'); });
+        var status = document.querySelector('.jogo-status');
+        if (ponta) {
+          var cerca = Number(ponta.dataset.cerca), lado = ponta.dataset.lado;
+          var cercadas = indicesCercados(ui.estado.jogo.cercas[cerca], a.especie, lado);
+          Array.prototype.forEach.call(
+            document.querySelectorAll('.pilha-cerca[data-cerca="' + cerca + '"]'),
+            function (el) {
+              var indices = (el.dataset.indices || '').split(',').map(Number);
+              if (indices.some(function (i) { return cercadas.indexOf(i) >= 0; })) {
+                el.classList.add('cercada');
+              }
+            });
+          if (status) status.textContent = cercadas.length
+            ? 'Vai cercar ' + cercadas.length + (cercadas.length === 1 ? ' carta' : ' cartas') +
+              ' — solte para jogar.'
+            : 'Não vai cercar nenhuma — solte para jogar.';
+        } else if (status) {
+          status.textContent = 'Arraste até uma ponta de cerca.';
+        }
+      }
+    });
+    function terminar(ev) {
+      var a = ui.arrasto;
+      if (!a || a.btn !== btn || ev.pointerId !== a.pointerId) return;
+      ui.arrasto = null;
+      if (!a.ativo) return;
+      ui.suprimirCliqueAte = Date.now() + 400;
+      var clone = a.clone, ponta = a.ponta;
+      if (ponta) {
+        var rect = ponta.getBoundingClientRect();
+        (a.cartas || []).forEach(function (c) { ui.suprimirAnimacao[c] = Date.now(); });
+        clone.style.transition = 'left .18s ease, top .18s ease, transform .18s ease';
+        clone.style.left = (rect.left + rect.width / 2 - 31) + 'px';
+        clone.style.top = (rect.top + rect.height / 2 - 43) + 'px';
+        clone.style.transform = 'rotate(0deg)';
+        setTimeout(function () { clone.remove(); }, 200);
+        enviarAcao({ tipo: 'jogar', especie: a.especie,
+          cerca: Number(ponta.dataset.cerca), lado: ponta.dataset.lado });
+      } else {
+        var volta = btn.getBoundingClientRect();
+        clone.style.transition = 'left .22s ease, top .22s ease, transform .22s ease';
+        clone.style.left = (volta.left + volta.width / 2 - 31) + 'px';
+        clone.style.top = (volta.top + volta.height / 2 - 43) + 'px';
+        clone.style.transform = 'rotate(0deg)';
+        setTimeout(function () { clone.remove(); renderJogo(); }, 230);
+      }
+    }
+    btn.addEventListener('pointerup', terminar);
+    btn.addEventListener('pointercancel', terminar);
+  }
   function renderJogo() {
+    var telaAntes = ui.tela;
     ui.tela = 'jogo';
     var jogo = ui.estado.jogo;
     if (!jogo) {
@@ -953,6 +1257,18 @@
     }
     var eu = ui.estado.jogadores.filter(function (j) { return j.id === ui.meuId; })[0] ||
       ui.estado.jogadores[0];
+    /* Movimentos reais desde o último estado desenhado, com os retângulos
+       da tela antiga guardados antes de redesenhar. Trocar de jogador no
+       teste XXX não anima: é outra perspectiva, não um movimento. */
+    var movimentos = [];
+    var rectsAntes = null;
+    if (ui.ultimoJogo && ui.ultimoMeuId === ui.meuId) {
+      movimentos = movimentosEntre(ui.ultimoJogo, jogo);
+      rectsAntes = capturarRetangulos();
+    } else if (!ui.ultimoJogo && telaAntes !== 'jogo') {
+      movimentos = movimentosEntre(null, jogo);
+      rectsAntes = capturarRetangulos();
+    }
     var adversarios = ui.estado.jogadores.filter(function (j) { return j.id !== eu.id; });
     var minhaVez = jogo.turnoId === ui.meuId && jogo.etapa === 'jogar' && !ui.aguardandoAcao;
     if (!minhaVez) { ui.selecionada = null; ui.pendente = null; }
@@ -960,8 +1276,8 @@
     if (ui.aguardandoAcao) status = 'Enviando sua jogada…';
     else if (jogo.etapa === 'jogar' && jogo.turnoId === ui.meuId) {
       status = ui.pendente ? '' : (ui.selecionada
-        ? 'Agora toque numa ponta de cerca.'
-        : 'Sua vez: toque numa espécie da sua mão.');
+        ? 'Arraste até uma ponta de cerca ou toque nela.'
+        : 'Sua vez: arraste uma espécie até uma ponta de cerca.');
     }
     if (ui.pendente && ui.selecionada) {
       var cercadas = indicesCercados(jogo.cercas[ui.pendente.cerca], ui.selecionada,
@@ -975,16 +1291,20 @@
     $app.innerHTML = '<main class="tela-jogo">' +
        '<header class="jogo-topo">' +
         (ui.teste ? '<button class="alternar-jogador" id="alternar-jogador" aria-label="Alternar jogador">⇄ ' + esc(eu.nome) + '</button>' : '') +
-        logoHtml() +
+        '<button class="logo-botao" id="logo-menu" aria-label="Placar e convite">' +
+          logoHtml() + '</button>' +
         '<div class="pilhas">' +
-          '<div class="pilha" title="Monte">' + cartaImg('verso', '') + '<b>' + jogo.monte.length + '</b></div>' +
-          '<div class="pilha" title="Descarte">' + cartaImg(descarteTopo, '') + '<b>' + jogo.descarte.length + '</b></div>' +
+          '<div class="pilha" data-pilha="monte" title="Monte">' + cartaImg('verso', '') +
+            '<small>monte</small><b>' + jogo.monte.length + '</b></div>' +
+          '<div class="pilha" data-pilha="descarte" title="Descarte">' + cartaImg(descarteTopo, '') +
+            '<small>descarte</small><b>' + jogo.descarte.length + '</b></div>' +
           '<button class="jogo-sair" id="sair">sair</button>' +
         '</div></header>' +
       '<section class="adversarios" style="grid-template-columns:repeat(' +
         Math.max(1, adversarios.length) + ',1fr)">' +
         adversarios.map(function (j) {
-          return '<div class="adversario' + (jogo.turnoId === j.id ? ' vez' : '') + '">' +
+          return '<div class="adversario' + (jogo.turnoId === j.id ? ' vez' : '') +
+            '" data-jogador="' + esc(j.id) + '">' +
             personagemParadoHtml(j.personagem) +
             '<div class="adversario-dados"><div class="adversario-nome">' + esc(j.nome) +
             ' · <span>' + (jogo.maos[j.id] || []).length + ' na mão</span></div>' +
@@ -995,23 +1315,44 @@
       '<section class="cercas">' + jogo.cercas.map(function (cerca, r) {
         var cercados = ui.pendente && ui.pendente.cerca === r && ui.selecionada
           ? indicesCercados(cerca, ui.selecionada, ui.pendente.lado) : [];
-        var sobrepor = cerca.length <= 3 ? 4 : cerca.length <= 5 ? -14 :
-          cerca.length <= 7 ? -25 : -34;
-        return '<div class="cerca">' +
-          '<button class="ponta esquerda' + (ui.selecionada ? ' pronta' : '') +
-            (ui.pendente && ui.pendente.cerca === r && ui.pendente.lado === 'esquerda' ? ' escolhida' : '') +
-            '" data-cerca="' + r + '" data-lado="esquerda" aria-label="Ponta esquerda da cerca ' + (r + 1) + '">‹</button>' +
-          '<div class="cerca-cartas">' + cerca.map(function (carta, i) {
-            var classes = 'carta-cerca' +
-              (cercados.indexOf(i) >= 0 ? ' cercada' : '') +
-              (ui.selecionada && especieDaCarta(carta) === ui.selecionada ? ' igual' : '');
-            return '<span class="' + classes + '" style="margin-left:' +
-              (i ? sobrepor : 0) + 'px;z-index:' + i + '">' + cartaImg(carta, '') + '</span>';
-          }).join('') + '</div>' +
-          '<button class="ponta direita' + (ui.selecionada ? ' pronta' : '') +
-            (ui.pendente && ui.pendente.cerca === r && ui.pendente.lado === 'direita' ? ' escolhida' : '') +
-            '" data-cerca="' + r + '" data-lado="direita" aria-label="Ponta direita da cerca ' + (r + 1) + '">›</button>' +
-          '</div>';
+        var pilhas = agruparConsecutivas(cerca);
+        var sobrepor = pilhas.length <= 3 ? 4 : pilhas.length === 4 ? 0 :
+          pilhas.length === 5 ? -10 : pilhas.length === 6 ? -18 :
+          pilhas.length === 7 ? -25 : -31;
+        var cartaSelecionada = ui.selecionada
+          ? (jogo.maos[eu.id] || []).filter(function (c) {
+              return especieDaCarta(c) === ui.selecionada;
+            })[0] : null;
+        function pontaHtml(lado) {
+          return '<button class="ponta ' + lado + (ui.selecionada ? ' pronta' : '') +
+            (ui.pendente && ui.pendente.cerca === r && ui.pendente.lado === lado
+              ? ' escolhida' : '') +
+            '" data-cerca="' + r + '" data-lado="' + lado +
+            '" aria-label="Encaixar na ponta ' + lado + ' da cerca ' + (r + 1) + '">' +
+            (cartaSelecionada
+              ? '<span class="ponta-fantasma">' + cartaImg(cartaSelecionada, '') + '</span>'
+              : '') +
+            '<span class="ponta-seta">' + (lado === 'esquerda' ? '‹' : '›') +
+            '</span></button>';
+        }
+        return '<div class="cerca">' + pontaHtml('esquerda') +
+          '<div class="cerca-cartas">' + pilhas.map(function (pilha, i) {
+            var especie = especiePorId(pilha.especie);
+            var classes = 'pilha-cerca' +
+              (pilha.indices.some(function (idx) { return cercados.indexOf(idx) >= 0; })
+                ? ' cercada' : '') +
+              (ui.selecionada === pilha.especie ? ' igual' : '');
+            return '<button type="button" class="' + classes + '" data-cerca="' + r +
+              '" data-especie="' + pilha.especie + '" data-cartas="' +
+              pilha.cartas.join(',') + '" data-indices="' + pilha.indices.join(',') +
+              '" style="margin-left:' + (i ? sobrepor : 0) + 'px;z-index:' + i +
+              '" aria-label="' + esc(especie.nome) + ' ×' + pilha.cartas.length +
+              ' — toque para ampliar">' +
+              cartaImg(pilha.cartas[pilha.cartas.length - 1], '') +
+              (pilha.cartas.length > 1
+                ? '<b class="pilha-contador">' + pilha.cartas.length + '</b>' : '') +
+              '<small class="pilha-nome">' + esc(especie.nome) + '</small></button>';
+          }).join('') + '</div>' + pontaHtml('direita') + '</div>';
       }).join('') + '</section>' +
       (function () {
         var conta = contarEspecies(jogo.colecoes[eu.id] || []);
@@ -1019,13 +1360,16 @@
         return '<section class="minha-colecao">' + personagemParadoHtml(eu.personagem) +
           '<div class="colecao-titulo">sua coleção</div><div class="colecao-cartas">' +
           agruparPorEspecie(jogo.colecoes[eu.id]).map(function (g) {
-            return '<span class="carta-colecao" title="' + esc(g.especie.nome) + '">' +
-              cartaImg(g.cartas[0], '') + '<b>' + g.cartas.length + '</b></span>';
+            return '<button type="button" class="carta-colecao" data-especie="' +
+              g.especie.id + '" data-carta="' + g.cartas[0] + '" data-qtd="' +
+              g.cartas.length + '" title="' + esc(g.especie.nome) +
+              ' — toque para ampliar">' +
+              cartaImg(g.cartas[0], '') + '<b>' + g.cartas.length + '</b></button>';
           }).join('') + '</div><div class="colecao-meta">' + valores.length +
           '/7 espécies<br>' + valores.filter(function (v) { return v >= 3; }).length +
           '/2 trios</div></section>';
       })() +
-      '<section class="minha-mao"><div class="mao-rotulo"><span>sua mão — toque numa espécie</span><span>' +
+      '<section class="minha-mao"><div class="mao-rotulo"><span>sua mão — arraste até a cerca</span><span>' +
         (jogo.maos[eu.id] || []).length + ' cartas · rodada ' + jogo.rodada + ' · versão ' + VERSAO +
         '</span></div><div class="mao-grupos">' +
         agruparPorEspecie(jogo.maos[eu.id]).map(function (g) {
@@ -1039,13 +1383,50 @@
             }).join('') + '</span><b>' + g.cartas.length + '</b><small>' +
             esc(g.especie.nome) + (bando ? '<br>' + bando : '') + '</small></button>';
         }).join('') + '</div></section>' +
-      folhaDecisaoHtml(jogo) + '</main>';
+      folhaDecisaoHtml(jogo) + menuHtml(jogo, eu) + cartaAmpliadaHtml() + '</main>';
     document.getElementById('sair').addEventListener('click', sairDaSala);
     var alternar = document.getElementById('alternar-jogador');
+    document.getElementById('logo-menu').addEventListener('click', function () {
+      ui.menuAberto = true; renderJogo();
+    });
+    var menuFechar = document.getElementById('menu-fechar');
+    if (menuFechar) {
+      menuFechar.addEventListener('click', function () {
+        ui.menuAberto = false; renderJogo();
+      });
+      document.getElementById('menu-fundo').addEventListener('click', function (ev) {
+        if (ev.target.id === 'menu-fundo') { ui.menuAberto = false; renderJogo(); }
+      });
+      document.getElementById('menu-copiar-codigo').addEventListener('click', function () {
+        copiar(ui.estado.codigo, 'Código copiado.');
+      });
+      document.getElementById('menu-copiar-link').addEventListener('click', function () {
+        copiar(linkConvite(), 'Convite copiado.');
+      });
+      document.getElementById('menu-sair').addEventListener('click', sairDaSala);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.pilha-cerca'), function (btn) {
+      btn.addEventListener('click', function () {
+        var cartas = (btn.dataset.cartas || '').split(',');
+        ui.cartaAmpliada = { carta: cartas[cartas.length - 1], qtd: cartas.length };
+        renderJogo();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.carta-colecao'), function (btn) {
+      btn.addEventListener('click', function () {
+        ui.cartaAmpliada = { carta: btn.dataset.carta, qtd: Number(btn.dataset.qtd) };
+        renderJogo();
+      });
+    });
+    var zoom = document.getElementById('zoom-fundo');
+    if (zoom) zoom.addEventListener('click', function () {
+      ui.cartaAmpliada = null; renderJogo();
+    });
     if (alternar) alternar.addEventListener('click', alternarJogadorTeste);
     Array.prototype.forEach.call(document.querySelectorAll('.grupo-mao'), function (btn) {
+      ligarArrasto(btn, minhaVez);
       btn.addEventListener('click', function () {
-        if (!minhaVez) return;
+        if (!minhaVez || Date.now() < (ui.suprimirCliqueAte || 0)) return;
         ui.selecionada = ui.selecionada === btn.dataset.especie ? null : btn.dataset.especie;
         ui.pendente = null;
         renderJogo();
@@ -1084,12 +1465,16 @@
         else if (acao === 'mao-nova') enviarAcao({ tipo: 'mao-vazia', escolha: 'nova-rodada' });
       });
     });
+    animarMovimentos(movimentos, rectsAntes);
+    ui.ultimoJogo = JSON.parse(JSON.stringify(jogo));
+    ui.ultimoMeuId = ui.meuId;
     agendarBot();
   }
   function alternarJogadorTeste() {
     if (!ui.teste || !ui.testeIds || !ui.estado) return;
     ui.meuId = ui.meuId === ui.testeIds[0] ? ui.testeIds[1] : ui.testeIds[0];
     ui.selecionada = null; ui.pendente = null; ui.aguardandoAcao = false;
+    ui.menuAberto = false; ui.cartaAmpliada = null;
     render();
   }
   function ehBot(id) {
@@ -1231,6 +1616,8 @@
     }, 500);
     ui.estado = null; ui.meuId = null; ui.teste = false; ui.testeIds = null;
     ui.selecionada = null; ui.pendente = null; ui.aguardandoAcao = false;
+    ui.menuAberto = false; ui.cartaAmpliada = null;
+    ui.ultimoJogo = null; ui.ultimoMeuId = null;
     renderInicio();
   }
 

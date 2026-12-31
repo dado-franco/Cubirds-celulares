@@ -1,8 +1,8 @@
-/* Cubirds v12 — atualização automática do web app.
+/* Cubirds v13 — atualização automática do web app.
    Network-first: com internet, sempre busca a versão nova no servidor;
    o cache só entra como reserva quando está sem internet. */
 'use strict';
-var CACHE = 'cubirds-v12';
+var CACHE = 'cubirds-v13';
 
 self.addEventListener('install', function (event) {
   event.waitUntil(self.skipWaiting());
