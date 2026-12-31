@@ -1,4 +1,4 @@
-/* Cubirds v37 — animações uma etapa de cada vez, na sequência do
+/* Cubirds v38 — é a sua vez em branco negrito com borda vermelha piscante, descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
    jogo, sem voos simultâneos para lugares diferentes; v36 — barra da
    sua vez cinza, com o "é a sua vez" maior em vermelho piscando;
    v35 — sair só com a portinha e o SAIR, um pouco maior,
@@ -18,7 +18,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 37;
+  var VERSAO = 38;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -54,10 +54,10 @@
     var e = especiePorId(m[1]), n = parseInt(m[2], 10);
     return e && n >= 1 && n <= e.qtd ? e.id : null;
   }
-  /* Descrição que aparece embaixo da carta ampliada, igual na mão, na
-     mesa e na coleção. Sem nome do pássaro dentro do jogo, como Eduardo
-     definiu: a descrição diz onde a carta está, quantas são, quantas
-     existem no baralho e o tamanho dos bandos. */
+  /* Descrição curta embaixo da carta ampliada, igual na mão, na mesa
+     e na coleção. Sem nome do pássaro dentro do jogo: só onde está,
+     quantas são, total no baralho e tamanhos dos bandos. Na mão, uma
+     linha curta diz quanto falta para o próximo bando. */
   function descricaoCartaAmpliada(carta, qtd, origem, origemTexto) {
     var especie = especiePorId(especieDaCarta(carta));
     if (!especie) return null;
@@ -71,28 +71,20 @@
     } else {
       titulo = qtd === 1 ? '1 carta nesta pilha' : '×' + qtd + ' nesta pilha';
     }
-    var detalhes = [
-      'Existem ' + especie.qtd + ' cartas desta espécie no baralho.',
-      'Bando pequeno com ' + especie.pequeno + ' cartas · bando grande com ' +
-        especie.grande + ' cartas.'
-    ];
+    var detalhes = ['Baralho: ' + especie.qtd + ' · Bando: ' +
+      especie.pequeno + ' ou ' + especie.grande];
     if (origem === 'mao') {
-      if (qtd >= especie.grande) {
-        detalhes.push('Você já tem o bando grande desta espécie.');
-      } else if (qtd >= especie.pequeno) {
+      if (qtd >= especie.grande) detalhes.push('Bando grande pronto.');
+      else if (qtd >= especie.pequeno) {
         var faltamGrande = especie.grande - qtd;
-        detalhes.push('Você já tem o bando pequeno. ' +
-          (faltamGrande === 1 ? 'Falta 1' : 'Faltam ' + faltamGrande) +
-          ' para o bando grande.');
+        detalhes.push('Bando pequeno pronto · ' +
+          (faltamGrande === 1 ? 'falta 1' : 'faltam ' + faltamGrande) +
+          ' para o grande.');
       } else {
         var faltamPequeno = especie.pequeno - qtd;
-        detalhes.push((faltamPequeno === 1 ? 'Falta 1' : 'Faltam ' + faltamPequeno) +
-          ' para o bando pequeno.');
+        detalhes.push((faltamPequeno === 1 ? 'Falta 1' :
+          'Faltam ' + faltamPequeno) + ' para o bando pequeno.');
       }
-    } else if (origem === 'colecao') {
-      detalhes.push('Cada bando completo guarda 1 ou 2 cartas na coleção.');
-    } else {
-      detalhes.push('Encaixe as suas cartas desta espécie numa ponta da cerca.');
     }
     return { titulo: titulo, detalhes: detalhes };
   }
@@ -1352,13 +1344,41 @@
       '</div></div></div>';
   }
 
-  /* Menu do logo: placar e convite não cabem mais na tela do jogo,
-     então moram aqui, como no Odin. Título de cada parte, avatar
-     animado de cada jogador e os troféus das rodadas ganhas, sem
-     selo de você, anfitrião ou vez. No convite só o código, sem
-     copiar; embaixo só o Fechar, sem sair. */
+  /* Popups diferentes, como Eduardo pediu na v38: o botão da barra
+     abre placar e convite; o logo abre outro popup, só com regras
+     do jogo e sair. As regras abrem um terceiro popup, com voltar. */
+  function menuLogoHtml() {
+    return '<div class="menu-fundo" id="menu-fundo"><div class="menu-jogo menu-logo" role="dialog" aria-modal="true" aria-label="Menu do CuBirds">' +
+      logoHtml() + '<h2 id="menu-logo">Menu</h2>' +
+      '<div class="menu-opcoes">' +
+      '<button class="btn-secundario menu-opcao" id="menu-regras">Regras do jogo</button>' +
+      '<button class="btn-sair menu-opcao" id="menu-sair">Sair</button>' +
+      '<button class="btn-secundario menu-fechar" id="menu-fechar">Fechar</button>' +
+      '</div></div></div>';
+  }
+  function menuRegrasHtml() {
+    return '<div class="menu-fundo" id="menu-fundo"><div class="menu-jogo menu-regras" role="dialog" aria-modal="true" aria-label="Regras do jogo">' +
+      logoHtml() + '<h2 id="menu-regras-titulo">Regras do jogo</h2>' +
+      '<ul class="regras-lista">' +
+      '<li><b>Objetivo:</b> tenha 7 espécies diferentes na coleção ou 2 espécies com pelo menos 3 cartas.</li>' +
+      '<li><b>Na sua vez:</b> jogue todas as cartas de uma espécie da sua mão numa ponta de uma cerca.</li>' +
+      '<li><b>Cercar:</b> se essa espécie já estiver na cerca, pegue as cartas entre as suas e a igual mais próxima.</li>' +
+      '<li><b>Sem cercar:</b> você pode comprar 2 cartas do monte ou não comprar.</li>' +
+      '<li><b>Bando:</b> uma vez por turno, complete um bando pequeno ou grande. Guarde 1 ou 2 cartas na coleção e descarte o resto.</li>' +
+      '<li><b>Mão vazia:</b> compre 2 e continue ou comece uma nova rodada. As cercas e coleções continuam.</li>' +
+      '</ul>' +
+      '<div class="menu-acoes">' +
+      '<button class="btn-secundario" id="menu-voltar">Voltar</button>' +
+      '<button class="btn-secundario menu-fechar" id="menu-fechar">Fechar</button>' +
+      '</div></div></div>';
+  }
+  /* Placar e convite: avatar animado de cada jogador e os troféus
+     das rodadas ganhas, sem selo de você, anfitrião ou vez. No
+     convite só o código, sem copiar; embaixo só o Fechar, sem sair. */
   function menuHtml(jogo, eu) {
     if (!ui.menuAberto) return '';
+    if (ui.menuSecao === 'logo') return menuLogoHtml();
+    if (ui.menuSecao === 'regras') return menuRegrasHtml();
     var linhas = ui.estado.jogadores.map(function (j) {
       var trofeus = (jogo.vitorias && jogo.vitorias[j.id]) || 0;
       return '<div class="placar-linha">' +
@@ -1429,8 +1449,8 @@
     var qualidade = arteAlta
       ? ''
       : '<p class="zoom-qualidade">' + (cartasAmpliadasErro
-        ? 'Não consegui carregar a arte em alta qualidade agora.'
-        : 'Carregando a arte em alta qualidade…') + '</p>';
+        ? 'Arte grande indisponível agora.'
+        : 'Carregando arte grande…') + '</p>';
     return '<div class="zoom-fundo" id="zoom-fundo"><div class="zoom-carta" role="dialog" aria-modal="true" aria-label="Carta ampliada">' +
       '<img class="zoom-imagem" src="' + (arteAlta || cartas[amp.carta] || cartas.verso || '') +
       '" alt="Carta ampliada" data-qualidade="' + (arteAlta ? 'alta' : 'comum') + '">' +
@@ -1438,8 +1458,7 @@
       esc(descricao.titulo) + '</b></div>' +
       descricao.detalhes.map(function (linha) {
         return '<p>' + esc(linha) + '</p>';
-      }).join('') + qualidade +
-      '<p class="zoom-fechar">Toque para fechar.</p></div></div></div>';
+      }).join('') + qualidade + '</div></div></div>';
   }
   /* Retângulos da tela antes/depois da troca de estado, para as cartas
      voarem de onde saíram para onde chegaram. */
@@ -1866,11 +1885,11 @@
     var adversarios = ui.estado.jogadores.filter(function (j) { return j.id !== eu.id; });
     var minhaVez = jogo.turnoId === ui.meuId && jogo.etapa === 'jogar' && !ui.aguardandoAcao;
     if (!minhaVez) { ui.selecionada = null; ui.pendente = null; }
-    /* Barra de vez: só o essencial. Na sua vez, barra cinza e só o
-       texto "é a sua vez" em vermelho piscando, com destaque; na vez
-       do oponente, o avatar dele, o nome dele jogando e o fundo na
-       cor do personagem dele. Placar e convite são um botão só na
-       barra, porque abrem o mesmo menu; o logo também abre. */
+    /* Barra de vez: só o essencial. Na sua vez, barra cinza e o texto
+       "é a sua vez" em branco negrito, com a borda vermelha piscando;
+       na vez do oponente, o avatar dele, o nome dele jogando e o fundo
+       na cor do personagem dele. Placar e convite são um botão só na
+       barra; o logo abre outro popup, com regras e sair. */
     var daVez = ui.estado.jogadores.filter(function (j) {
       return j.id === jogo.turnoId;
     })[0] || eu;
@@ -1885,8 +1904,8 @@
     else if (jogo.etapa === 'fim') statusTexto = esc(jogo.mensagem || 'Fim do jogo.');
     else if (souDaVez) statusTexto = 'é a sua vez';
     else statusTexto = esc(daVez.nome) + ' está jogando';
-    /* Só o "é a sua vez" pisca em vermelho: envio e fim do jogo,
-       mesmo na barra cinza, ficam sem a classe do destaque. */
+    /* Só o "é a sua vez" ganha branco negrito e borda vermelha
+       piscante: envio e fim do jogo ficam sem a classe do destaque. */
     var statusTextoClasse = souDaVez && !ui.aguardandoAcao &&
       jogo.etapa !== 'fim' ? 'status-texto texto-sua-vez' : 'status-texto';
     var status = (souDaVez ? '' : avatarComNomeHtml(daVez)) +
@@ -1907,7 +1926,7 @@
     $app.innerHTML = '<main class="tela-jogo">' +
        '<header class="jogo-topo">' +
         (ui.teste ? '<button class="alternar-jogador" id="alternar-jogador" aria-label="Alternar jogador">⇄ ' + esc(eu.nome) + '</button>' : '') +
-        '<button class="logo-botao" id="logo-menu" aria-label="Placar e convite">' +
+        '<button class="logo-botao" id="logo-menu" aria-label="Menu: regras do jogo e sair">' +
           logoHtml() + '</button>' +
         '<span class="rodada-topo placa-estilo">rodada ' + jogo.rodada + '</span>' +
         '<div class="pilhas">' +
@@ -2030,12 +2049,22 @@
       if (alvo && alvo.scrollIntoView) alvo.scrollIntoView({ block: 'start' });
     }
     document.getElementById('logo-menu').addEventListener('click', function () {
-      abrirMenu('placar');
+      abrirMenu('logo');
     });
     var statusMenu = document.getElementById('status-menu');
     if (statusMenu) statusMenu.addEventListener('click', function () {
       abrirMenu('placar');
     });
+    var menuRegras = document.getElementById('menu-regras');
+    if (menuRegras) menuRegras.addEventListener('click', function () {
+      abrirMenu('regras');
+    });
+    var menuVoltar = document.getElementById('menu-voltar');
+    if (menuVoltar) menuVoltar.addEventListener('click', function () {
+      abrirMenu('logo');
+    });
+    var menuSair = document.getElementById('menu-sair');
+    if (menuSair) menuSair.addEventListener('click', sairDaSala);
     var menuFechar = document.getElementById('menu-fechar');
     if (menuFechar) {
       menuFechar.addEventListener('click', function () {
