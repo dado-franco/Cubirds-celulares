@@ -1,4 +1,5 @@
-/* Cubirds v35 — sair só com a portinha e o SAIR, um pouco maior,
+/* Cubirds v36 — barra da sua vez cinza, com o "é a sua vez"
+   maior em vermelho piscando; v35 — sair só com a portinha e o SAIR, um pouco maior,
    mesmo estilo de placa na rodada e botão único de placar e convite;
    v33 — carta ampliada em alta qualidade (900×1257, das artes
    originais) com descrição embaixo, na mão, na mesa e na coleção;
@@ -15,7 +16,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 35;
+  var VERSAO = 36;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -1592,10 +1593,11 @@
     var adversarios = ui.estado.jogadores.filter(function (j) { return j.id !== eu.id; });
     var minhaVez = jogo.turnoId === ui.meuId && jogo.etapa === 'jogar' && !ui.aguardandoAcao;
     if (!minhaVez) { ui.selecionada = null; ui.pendente = null; }
-    /* Barra de vez: só o essencial. Na sua vez, vermelho arara piscando e
-       "é a sua vez"; na vez do oponente, o avatar dele, o nome dele jogando
-       e o fundo na cor do personagem dele. Placar e convite são um
-       botão só na barra, porque abrem o mesmo menu; o logo também abre. */
+    /* Barra de vez: só o essencial. Na sua vez, barra cinza e só o
+       texto "é a sua vez" em vermelho piscando, com destaque; na vez
+       do oponente, o avatar dele, o nome dele jogando e o fundo na
+       cor do personagem dele. Placar e convite são um botão só na
+       barra, porque abrem o mesmo menu; o logo também abre. */
     var daVez = ui.estado.jogadores.filter(function (j) {
       return j.id === jogo.turnoId;
     })[0] || eu;
@@ -1610,8 +1612,12 @@
     else if (jogo.etapa === 'fim') statusTexto = esc(jogo.mensagem || 'Fim do jogo.');
     else if (souDaVez) statusTexto = 'é a sua vez';
     else statusTexto = esc(daVez.nome) + ' está jogando';
+    /* Só o "é a sua vez" pisca em vermelho: envio e fim do jogo,
+       mesmo na barra cinza, ficam sem a classe do destaque. */
+    var statusTextoClasse = souDaVez && !ui.aguardandoAcao &&
+      jogo.etapa !== 'fim' ? 'status-texto texto-sua-vez' : 'status-texto';
     var status = (souDaVez ? '' : avatarComNomeHtml(daVez)) +
-      '<span class="status-texto">' + statusTexto + '</span>';
+      '<span class="' + statusTextoClasse + '">' + statusTexto + '</span>';
     if (ui.pendente && ui.selecionada && minhaVez) {
       var cercadas = indicesCercados(jogo.cercas[ui.pendente.cerca], ui.selecionada,
         ui.pendente.lado).length;
