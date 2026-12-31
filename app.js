@@ -1,11 +1,11 @@
-/* Cubirds v16 — sem bando não pergunta nada e o turno continua sozinho;
-   tela do jogo travada na largura do celular, arrasto sem tremor e
-   animações um pouco mais devagar.
+/* Cubirds v17 — dentro do jogo sem nome dos pássaros nem frações de
+   coleção; contagem de cartas no círculo do avatar, comprar/descarte
+   legíveis e tela cabendo até 5 jogadores.
    Quem cria a sala é o anfitrião e guarda a verdade da partida: os outros
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 16;
+  var VERSAO = 17;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -366,8 +366,8 @@
       jogo.colecoes[jogadorId] = (jogo.colecoes[jogadorId] || [])
         .concat(daEspecie.slice(0, opcao.guarda));
       jogo.descarte = jogo.descarte.concat(daEspecie.slice(opcao.guarda));
-      jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' completou um bando de ' +
-        opcao.nome + ' e guardou ' + opcao.guarda + ' na coleção.';
+      jogo.mensagem = nomeDoJogador(estado, jogadorId) +
+        ' completou um bando e guardou ' + opcao.guarda + ' na coleção.';
     }
     fecharTurno(estado);
     return { ok: true, estado: estado };
@@ -1027,9 +1027,8 @@
 
   function cartaImg(carta, classe) {
     var cartas = window.CUBIRDS_CARTAS || {};
-    var especie = especieDaCarta(carta);
     return '<img class="' + (classe || '') + '" src="' + (cartas[carta] || cartas.verso || '') +
-      '" alt="' + esc(especie ? especiePorId(especie).nome : 'Carta') + '">';
+      '" alt="Carta">';
   }
   function agruparPorEspecie(cartas) {
     var grupos = {};
@@ -1044,17 +1043,21 @@
   }
   function colecaoResumoHtml(cartas) {
     return agruparPorEspecie(cartas).map(function (g) {
-      return '<span class="chip-colecao" title="' + esc(g.especie.nome) +
-        '" style="background:' + g.especie.cor + '">' + g.cartas.length + '</span>';
+      return '<span class="chip-colecao" title="' + g.cartas.length +
+        ' na coleção" style="background:' + g.especie.cor + '">' + g.cartas.length + '</span>';
     }).join('');
   }
   function personagemPorId(id) {
     id = personagemValido(id);
     return PERSONAGENS.filter(function (p) { return p.id === id; })[0] || PERSONAGENS[0];
   }
-  /* Avatar com o nome dentro do círculo, embaixo, pequenininho. */
-  function avatarComNomeHtml(jogador) {
+  /* Avatar com o nome dentro do círculo, embaixo, pequenininho. Para o
+     oponente, o simbolozinho de cartas com a quantidade também fica
+     dentro do círculo, no alto. */
+  function avatarComNomeHtml(jogador, qtdCartas) {
     return '<span class="avatar-nome">' + personagemParadoHtml(jogador.personagem) +
+      (qtdCartas == null ? '' : '<span class="avatar-cartas">' +
+        cartasNaMaoHtml(qtdCartas) + '</span>') +
       '<small>' + esc(jogador.nome) + '</small></span>';
   }
   /* Coleção do mesmo jeito para todo mundo: carta com o numerozinho do lado,
@@ -1063,8 +1066,8 @@
     return agruparPorEspecie(cartas).map(function (g) {
       return '<button type="button" class="carta-colecao" data-especie="' +
         g.especie.id + '" data-dono="' + esc(donoId) + '" data-carta="' +
-        g.cartas[0] + '" data-qtd="' + g.cartas.length + '" title="' +
-        esc(g.especie.nome) + ' — toque para ampliar">' +
+        g.cartas[0] + '" data-qtd="' + g.cartas.length +
+        '" title="Toque para ampliar">' +
         cartaImg(g.cartas[0], '') + '<b>' + g.cartas.length + '</b></button>';
     }).join('');
   }
@@ -1097,7 +1100,7 @@
         })[0];
         return '<button class="escolha' + (o.guarda === 2 ? ' principal' : '') +
           '" data-acao="bando" data-especie="' + o.especie + '">' + cartaImg(carta, '') +
-          '<span>Completar bando de ' + esc(o.nome) + '<small>' + o.qtd +
+          '<span>Completar bando<small>' + o.qtd +
           ' na mão · guarda ' + o.guarda + ' na coleção · descarta ' +
           (o.qtd - o.guarda) + '</small></span></button>';
       }).join('') + '<button class="escolha" data-acao="bando-nao"><span>' +
@@ -1125,8 +1128,6 @@
   function menuHtml(jogo, eu) {
     if (!ui.menuAberto) return '';
     var linhas = ui.estado.jogadores.map(function (j) {
-      var conta = contarEspecies(jogo.colecoes[j.id] || []);
-      var valores = Object.keys(conta).map(function (k) { return conta[k]; });
       return '<div class="placar-linha' + (jogo.turnoId === j.id ? ' vez' : '') + '">' +
         personagemParadoHtml(j.personagem) +
         '<div class="placar-dados"><div class="placar-nome">' + esc(j.nome) +
@@ -1135,9 +1136,7 @@
         (jogo.turnoId === j.id ? ' <span class="selo vez-selo">vez</span>' : '') +
         '</div><div class="chips-colecao">' + colecaoResumoHtml(jogo.colecoes[j.id]) +
         '</div></div><div class="placar-numeros">' +
-        (jogo.maos[j.id] || []).length + ' na mão<br>' + valores.length +
-        '/7 espécies · ' + valores.filter(function (v) { return v >= 3; }).length +
-        '/2 trios</div></div>';
+        cartasNaMaoHtml((jogo.maos[j.id] || []).length) + '</div></div>';
     }).join('');
     return '<div class="menu-fundo" id="menu-fundo"><div class="menu-jogo" role="dialog" aria-modal="true">' +
       logoHtml() + '<h2 id="menu-placar">Placar</h2><div class="placar">' + linhas + '</div>' +
@@ -1151,16 +1150,16 @@
       '<button class="btn-sair" id="menu-sair">Sair da sala</button></div>' +
       '</div></div>';
   }
-  /* Pressionar uma carta da mesa amplia: nome, quantas tem na pilha e o
-     tamanho do bando daquela espécie. */
+  /* Pressionar uma carta da mesa amplia: quantas tem na pilha e o tamanho
+     do bando, sem nome do pássaro dentro do jogo. */
   function cartaAmpliadaHtml() {
     var amp = ui.cartaAmpliada;
     if (!amp) return '';
     var especie = especiePorId(especieDaCarta(amp.carta));
     if (!especie) return '';
     return '<div class="zoom-fundo" id="zoom-fundo"><div class="zoom-carta" role="dialog" aria-modal="true">' +
-      cartaImg(amp.carta, '') + '<div class="zoom-nome">' + esc(especie.nome) +
-      (amp.qtd > 1 ? ' <b>×' + amp.qtd + ' nesta pilha</b>' : '') + '</div>' +
+      cartaImg(amp.carta, '') + (amp.qtd > 1
+        ? '<div class="zoom-nome"><b>×' + amp.qtd + ' nesta pilha</b></div>' : '') +
       '<p>Bando pequeno com ' + especie.pequeno + ' cartas · bando grande com ' +
       especie.grande + ' cartas.<br>Toque para fechar.</p></div></div>';
   }
@@ -1452,19 +1451,12 @@
       '<section class="adversarios adversarios-' + adversarios.length + '" style="grid-template-columns:repeat(' +
         Math.max(1, adversarios.length) + ',1fr)">' +
         adversarios.map(function (j) {
-          var contaJ = contarEspecies(jogo.colecoes[j.id] || []);
-          var valoresJ = Object.keys(contaJ).map(function (k) { return contaJ[k]; });
           return '<div class="adversario' + (jogo.turnoId === j.id ? ' vez' : '') +
             '" data-jogador="' + esc(j.id) + '" style="--cor-jogador:' +
             personagemPorId(j.personagem).cor + '">' +
-            avatarComNomeHtml(j) +
+            avatarComNomeHtml(j, (jogo.maos[j.id] || []).length) +
             '<div class="colecao-cartas adversario-colecao">' +
-            colecaoCartasHtml(jogo.colecoes[j.id], j.id) + '</div>' +
-            '<div class="adversario-lado">' +
-            cartasNaMaoHtml((jogo.maos[j.id] || []).length) +
-            '<span class="adversario-meta">' + valoresJ.length + '/7 · ' +
-            valoresJ.filter(function (v) { return v >= 3; }).length + '/2</span>' +
-            '</div></div>';
+            colecaoCartasHtml(jogo.colecoes[j.id], j.id) + '</div></div>';
         }).join('') + '</section>' +
       '<div class="jogo-status ' + statusClasse + '" role="status"' +
       statusEstilo + '>' + status + '</div>' +
@@ -1493,7 +1485,6 @@
         }
         return '<div class="cerca">' + pontaHtml('esquerda') +
           '<div class="cerca-cartas">' + pilhas.map(function (pilha, i) {
-            var especie = especiePorId(pilha.especie);
             var classes = 'pilha-cerca' +
               (pilha.indices.some(function (idx) { return cercados.indexOf(idx) >= 0; })
                 ? ' cercada' : '') +
@@ -1502,24 +1493,17 @@
               '" data-especie="' + pilha.especie + '" data-cartas="' +
               pilha.cartas.join(',') + '" data-indices="' + pilha.indices.join(',') +
               '" style="margin-left:' + (i ? sobrepor : 0) + 'px;z-index:' + i +
-              '" aria-label="' + esc(especie.nome) + ' ×' + pilha.cartas.length +
+              '" aria-label="Carta ×' + pilha.cartas.length +
               ' — toque para ampliar">' +
               cartaImg(pilha.cartas[pilha.cartas.length - 1], '') +
               (pilha.cartas.length > 1
                 ? '<b class="pilha-contador">' + pilha.cartas.length + '</b>' : '') +
-              '<small class="pilha-nome">' + esc(especie.nome) + '</small></button>';
+              '</button>';
           }).join('') + '</div>' + pontaHtml('direita') + '</div>';
       }).join('') + '</section>' +
-      (function () {
-        var conta = contarEspecies(jogo.colecoes[eu.id] || []);
-        var valores = Object.keys(conta).map(function (k) { return conta[k]; });
-        return '<section class="minha-colecao">' + avatarComNomeHtml(eu) +
-          '<div class="colecao-titulo">sua coleção</div><div class="colecao-cartas">' +
-          colecaoCartasHtml(jogo.colecoes[eu.id], eu.id) +
-          '</div><div class="colecao-meta">' + valores.length +
-          '/7 espécies<br>' + valores.filter(function (v) { return v >= 3; }).length +
-          '/2 trios</div></section>';
-      })() +
+      '<section class="minha-colecao">' + avatarComNomeHtml(eu) +
+        '<div class="colecao-titulo">sua coleção</div><div class="colecao-cartas">' +
+        colecaoCartasHtml(jogo.colecoes[eu.id], eu.id) + '</div></section>' +
       '<section class="minha-mao"><div class="mao-grupos">' +
         agruparPorEspecie(jogo.maos[eu.id]).map(function (g) {
           var bando = g.cartas.length >= g.especie.grande ? 'bando grande' :
@@ -1530,7 +1514,7 @@
               return '<span style="left:' + (i * 5) + 'px;top:' + (i * 2) + 'px;z-index:' + i + '">' +
                 cartaImg(carta, '') + '</span>';
             }).join('') + '</span><b>' + g.cartas.length + '</b><small>' +
-            esc(g.especie.nome) + (bando ? '<br>' + bando : '') + '</small></button>';
+            bando + '</small></button>';
         }).join('') + '</div></section>' +
       folhaDecisaoHtml(jogo) + menuHtml(jogo, eu) + cartaAmpliadaHtml() + '</main>';
     /* Partida salva de versão antiga parada em "bando" sem bando possível:
