@@ -1,10 +1,10 @@
-/* Cubirds v13 — pilhas agrupadas, arrastar para encaixar, menu no logo
-   e animações dos movimentos reais das cartas.
+/* Cubirds v14 — tela limpa: rodada no topo, coleção do oponente em cartas,
+   barra de vez na cor de quem joga e monte/descarte identificados.
    Quem cria a sala é o anfitrião e guarda a verdade da partida: os outros
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 13;
+  var VERSAO = 14;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -557,7 +557,7 @@
     atualizacaoPendente: 0, recarregandoAtualizacao: false, verificandoAtualizacao: false,
     selecionada: null, pendente: null, intencaoSeq: 0, aguardandoAcao: false,
     intencoesVistas: {}, botChave: '', botTimer: null, testeIds: null,
-    menuAberto: false, cartaAmpliada: null, ultimoJogo: null,
+    menuAberto: false, menuSecao: 'placar', cartaAmpliada: null, ultimoJogo: null,
     ultimoMeuId: null, suprimirAnimacao: {}, arrasto: null
   };
   try { ui.apelido = localStorage.getItem('cubirds-apelido') || '';
@@ -963,6 +963,33 @@
         '" style="background:' + g.especie.cor + '">' + g.cartas.length + '</span>';
     }).join('');
   }
+  function personagemPorId(id) {
+    id = personagemValido(id);
+    return PERSONAGENS.filter(function (p) { return p.id === id; })[0] || PERSONAGENS[0];
+  }
+  /* Avatar com o nome dentro do círculo, embaixo, pequenininho. */
+  function avatarComNomeHtml(jogador) {
+    return '<span class="avatar-nome">' + personagemParadoHtml(jogador.personagem) +
+      '<small>' + esc(jogador.nome) + '</small></span>';
+  }
+  /* Coleção do mesmo jeito para todo mundo: carta com o numerozinho do lado,
+     tocável para ampliar. */
+  function colecaoCartasHtml(cartas, donoId) {
+    return agruparPorEspecie(cartas).map(function (g) {
+      return '<button type="button" class="carta-colecao" data-especie="' +
+        g.especie.id + '" data-dono="' + esc(donoId) + '" data-carta="' +
+        g.cartas[0] + '" data-qtd="' + g.cartas.length + '" title="' +
+        esc(g.especie.nome) + ' — toque para ampliar">' +
+        cartaImg(g.cartas[0], '') + '<b>' + g.cartas.length + '</b></button>';
+    }).join('');
+  }
+  /* Simbolozinho de carta com a quantidade, no lugar de "6 na mão". */
+  function cartasNaMaoHtml(qtd) {
+    return '<span class="cartas-mao-icone" title="' + qtd +
+      ' cartas na mão" aria-label="' + qtd + ' cartas na mão">' +
+      '<svg viewBox="0 0 24 30" aria-hidden="true"><rect x="6" y="3" width="14" height="21" rx="2.5" transform="rotate(9 13 13)"/><rect x="3" y="5" width="14" height="21" rx="2.5" transform="rotate(-7 10 15)"/></svg><b>' +
+      qtd + '</b></span>';
+  }
   function folhaDecisaoHtml(jogo) {
     if (jogo.turnoId !== ui.meuId || jogo.etapa === 'jogar') return '';
     var titulo = '', texto = '', escolhas = '';
@@ -1027,8 +1054,8 @@
         '/2 trios</div></div>';
     }).join('');
     return '<div class="menu-fundo" id="menu-fundo"><div class="menu-jogo" role="dialog" aria-modal="true">' +
-      logoHtml() + '<h2>Placar</h2><div class="placar">' + linhas + '</div>' +
-      '<h2>Convite</h2><p class="menu-codigo">Código da sala: <b>' +
+      logoHtml() + '<h2 id="menu-placar">Placar</h2><div class="placar">' + linhas + '</div>' +
+      '<h2 id="menu-convite">Convite</h2><p class="menu-codigo">Código da sala: <b>' +
       esc(ui.estado.codigo) + '</b></p>' +
       '<div class="acoes-duplas">' +
       '<button class="btn-secundario" id="menu-copiar-codigo">Copiar código</button>' +
@@ -1065,7 +1092,9 @@
       r.maoEspecies[el.dataset.especie] = guardar(el);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.carta-colecao'), function (el) {
-      r.colecaoEspecies[el.dataset.especie] = guardar(el);
+      if (!el.dataset.dono || el.dataset.dono === ui.meuId) {
+        r.colecaoEspecies[el.dataset.especie] = guardar(el);
+      }
     });
     Array.prototype.forEach.call(document.querySelectorAll('.adversario'), function (el) {
       r.jogadores[el.dataset.jogador] = guardar(el);
@@ -1196,7 +1225,7 @@
         });
         Array.prototype.forEach.call(document.querySelectorAll('.pilha-cerca.cercada'),
           function (el) { el.classList.remove('cercada'); });
-        var status = document.querySelector('.jogo-status');
+        var status = document.querySelector('.jogo-status .status-texto');
         if (ponta) {
           var cerca = Number(ponta.dataset.cerca), lado = ponta.dataset.lado;
           var cercadas = indicesCercados(ui.estado.jogo.cercas[cerca], a.especie, lado);
@@ -1272,20 +1301,37 @@
     var adversarios = ui.estado.jogadores.filter(function (j) { return j.id !== eu.id; });
     var minhaVez = jogo.turnoId === ui.meuId && jogo.etapa === 'jogar' && !ui.aguardandoAcao;
     if (!minhaVez) { ui.selecionada = null; ui.pendente = null; }
-    var status = esc(jogo.mensagem || '');
-    if (ui.aguardandoAcao) status = 'Enviando sua jogada…';
-    else if (jogo.etapa === 'jogar' && jogo.turnoId === ui.meuId) {
-      status = ui.pendente ? '' : (ui.selecionada
-        ? 'Arraste até uma ponta de cerca ou toque nela.'
-        : 'Sua vez: arraste uma espécie até uma ponta de cerca.');
-    }
-    if (ui.pendente && ui.selecionada) {
+    /* Barra de vez: só o essencial. Na sua vez, vermelho arara piscando e
+       "é a sua vez"; na vez do oponente, o avatar dele, o nome dele jogando
+       e o fundo na cor do personagem dele. Placar e convite moram na barra,
+       sem poluir; o logo continua abrindo o mesmo menu. */
+    var daVez = ui.estado.jogadores.filter(function (j) {
+      return j.id === jogo.turnoId;
+    })[0] || eu;
+    var souDaVez = jogo.turnoId === ui.meuId;
+    var personagemDaVez = personagemPorId(daVez.personagem);
+    var statusClasse = jogo.etapa === 'fim' ? '' : souDaVez ? 'minha-vez' : 'vez-oponente';
+    var statusEstilo = souDaVez || jogo.etapa === 'fim' ? '' :
+      ' style="background:' + personagemDaVez.cor + ';color:' +
+      personagemDaVez.check + '"';
+    var statusTexto;
+    if (ui.aguardandoAcao) statusTexto = 'Enviando sua jogada…';
+    else if (jogo.etapa === 'fim') statusTexto = esc(jogo.mensagem || 'Fim do jogo.');
+    else if (souDaVez) statusTexto = 'é a sua vez';
+    else statusTexto = esc(daVez.nome) + ' está jogando';
+    var status = (souDaVez ? '' : avatarComNomeHtml(daVez)) +
+      '<span class="status-texto">' + statusTexto + '</span>';
+    if (ui.pendente && ui.selecionada && minhaVez) {
       var cercadas = indicesCercados(jogo.cercas[ui.pendente.cerca], ui.selecionada,
         ui.pendente.lado).length;
-      status = '<span>' + (cercadas ? 'Vai cercar ' + cercadas +
+      status = '<span class="status-texto">' + (cercadas ? 'Vai cercar ' + cercadas +
         (cercadas === 1 ? ' carta.' : ' cartas.') : 'Não vai cercar nenhuma.') +
         '</span><button id="confirmar-jogada">confirmar</button>' +
         '<button class="fantasma" id="trocar-jogada">trocar</button>';
+    } else {
+      status += '<span class="status-acoes">' +
+        '<button id="status-placar">placar</button>' +
+        '<button id="status-convite">convite</button></span>';
     }
     var descarteTopo = jogo.descarte.length ? jogo.descarte[jogo.descarte.length - 1] : 'verso';
     $app.innerHTML = '<main class="tela-jogo">' +
@@ -1293,25 +1339,37 @@
         (ui.teste ? '<button class="alternar-jogador" id="alternar-jogador" aria-label="Alternar jogador">⇄ ' + esc(eu.nome) + '</button>' : '') +
         '<button class="logo-botao" id="logo-menu" aria-label="Placar e convite">' +
           logoHtml() + '</button>' +
+        '<span class="rodada-topo">rodada ' + jogo.rodada + '</span>' +
         '<div class="pilhas">' +
-          '<div class="pilha" data-pilha="monte" title="Monte">' + cartaImg('verso', '') +
-            '<small>monte</small><b>' + jogo.monte.length + '</b></div>' +
-          '<div class="pilha" data-pilha="descarte" title="Descarte">' + cartaImg(descarteTopo, '') +
+          /* Monte de compra: cartas viradas, empilhadas certinhas, com a
+             setinha de comprar. Descarte: carta aberta, tortinha, na bandeja. */
+          '<div class="pilha pilha-monte" data-pilha="monte" title="Monte de compra">' +
+            '<span class="pilha-cartas">' + cartaImg('verso', '') + '</span>' +
+            '<small>↓ comprar</small><b>' + jogo.monte.length + '</b></div>' +
+          '<div class="pilha pilha-descarte" data-pilha="descarte" title="Descarte">' +
+            '<span class="pilha-cartas">' + cartaImg(descarteTopo, '') + '</span>' +
             '<small>descarte</small><b>' + jogo.descarte.length + '</b></div>' +
           '<button class="jogo-sair" id="sair">sair</button>' +
         '</div></header>' +
-      '<section class="adversarios" style="grid-template-columns:repeat(' +
+      '<section class="adversarios adversarios-' + adversarios.length + '" style="grid-template-columns:repeat(' +
         Math.max(1, adversarios.length) + ',1fr)">' +
         adversarios.map(function (j) {
+          var contaJ = contarEspecies(jogo.colecoes[j.id] || []);
+          var valoresJ = Object.keys(contaJ).map(function (k) { return contaJ[k]; });
           return '<div class="adversario' + (jogo.turnoId === j.id ? ' vez' : '') +
-            '" data-jogador="' + esc(j.id) + '">' +
-            personagemParadoHtml(j.personagem) +
-            '<div class="adversario-dados"><div class="adversario-nome">' + esc(j.nome) +
-            ' · <span>' + (jogo.maos[j.id] || []).length + ' na mão</span></div>' +
-            '<div class="chips-colecao">' + colecaoResumoHtml(jogo.colecoes[j.id]) +
-            '</div></div></div>';
+            '" data-jogador="' + esc(j.id) + '" style="--cor-jogador:' +
+            personagemPorId(j.personagem).cor + '">' +
+            avatarComNomeHtml(j) +
+            '<div class="colecao-cartas adversario-colecao">' +
+            colecaoCartasHtml(jogo.colecoes[j.id], j.id) + '</div>' +
+            '<div class="adversario-lado">' +
+            cartasNaMaoHtml((jogo.maos[j.id] || []).length) +
+            '<span class="adversario-meta">' + valoresJ.length + '/7 · ' +
+            valoresJ.filter(function (v) { return v >= 3; }).length + '/2</span>' +
+            '</div></div>';
         }).join('') + '</section>' +
-      '<div class="jogo-status" role="status">' + status + '</div>' +
+      '<div class="jogo-status ' + statusClasse + '" role="status"' +
+      statusEstilo + '>' + status + '</div>' +
       '<section class="cercas">' + jogo.cercas.map(function (cerca, r) {
         var cercados = ui.pendente && ui.pendente.cerca === r && ui.selecionada
           ? indicesCercados(cerca, ui.selecionada, ui.pendente.lado) : [];
@@ -1357,21 +1415,14 @@
       (function () {
         var conta = contarEspecies(jogo.colecoes[eu.id] || []);
         var valores = Object.keys(conta).map(function (k) { return conta[k]; });
-        return '<section class="minha-colecao">' + personagemParadoHtml(eu.personagem) +
+        return '<section class="minha-colecao">' + avatarComNomeHtml(eu) +
           '<div class="colecao-titulo">sua coleção</div><div class="colecao-cartas">' +
-          agruparPorEspecie(jogo.colecoes[eu.id]).map(function (g) {
-            return '<button type="button" class="carta-colecao" data-especie="' +
-              g.especie.id + '" data-carta="' + g.cartas[0] + '" data-qtd="' +
-              g.cartas.length + '" title="' + esc(g.especie.nome) +
-              ' — toque para ampliar">' +
-              cartaImg(g.cartas[0], '') + '<b>' + g.cartas.length + '</b></button>';
-          }).join('') + '</div><div class="colecao-meta">' + valores.length +
+          colecaoCartasHtml(jogo.colecoes[eu.id], eu.id) +
+          '</div><div class="colecao-meta">' + valores.length +
           '/7 espécies<br>' + valores.filter(function (v) { return v >= 3; }).length +
           '/2 trios</div></section>';
       })() +
-      '<section class="minha-mao"><div class="mao-rotulo"><span>sua mão — arraste até a cerca</span><span>' +
-        (jogo.maos[eu.id] || []).length + ' cartas · rodada ' + jogo.rodada + ' · versão ' + VERSAO +
-        '</span></div><div class="mao-grupos">' +
+      '<section class="minha-mao"><div class="mao-grupos">' +
         agruparPorEspecie(jogo.maos[eu.id]).map(function (g) {
           var bando = g.cartas.length >= g.especie.grande ? 'bando grande' :
             g.cartas.length >= g.especie.pequeno ? 'bando pequeno' : '';
@@ -1386,8 +1437,21 @@
       folhaDecisaoHtml(jogo) + menuHtml(jogo, eu) + cartaAmpliadaHtml() + '</main>';
     document.getElementById('sair').addEventListener('click', sairDaSala);
     var alternar = document.getElementById('alternar-jogador');
+    function abrirMenu(secao) {
+      ui.menuSecao = secao; ui.menuAberto = true; renderJogo();
+      var alvo = document.getElementById('menu-' + secao);
+      if (alvo && alvo.scrollIntoView) alvo.scrollIntoView({ block: 'start' });
+    }
     document.getElementById('logo-menu').addEventListener('click', function () {
-      ui.menuAberto = true; renderJogo();
+      abrirMenu('placar');
+    });
+    var statusPlacar = document.getElementById('status-placar');
+    if (statusPlacar) statusPlacar.addEventListener('click', function () {
+      abrirMenu('placar');
+    });
+    var statusConvite = document.getElementById('status-convite');
+    if (statusConvite) statusConvite.addEventListener('click', function () {
+      abrirMenu('convite');
     });
     var menuFechar = document.getElementById('menu-fechar');
     if (menuFechar) {
