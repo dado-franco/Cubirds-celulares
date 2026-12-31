@@ -1,4 +1,4 @@
-/* Cubirds v39 — bando pequeno ou grande em caixinha legível, na largura da carta e dentro da mão; "é a sua vez" em branco negrito sobre fundo vermelho sofisticado piscando, na barra cinza; v38 — descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
+/* Cubirds v40 — coleção sem uma carta cobrindo a outra e número de cada bando visível; manual visual na tela inicial, com logo oficial, cartas reais e exemplos didáticos; v39 — bando pequeno ou grande em caixinha legível, na largura da carta e dentro da mão; "é a sua vez" em branco negrito sobre fundo vermelho sofisticado piscando, na barra cinza; v38 — descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
    jogo, sem voos simultâneos para lugares diferentes; v36 — barra da
    sua vez cinza, com o "é a sua vez" maior em vermelho piscando;
    v35 — sair só com a portinha e o SAIR, um pouco maior,
@@ -18,7 +18,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 39;
+  var VERSAO = 40;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -749,7 +749,7 @@
     atualizacaoPendente: 0, recarregandoAtualizacao: false, verificandoAtualizacao: false,
     selecionada: null, pendente: null, intencaoSeq: 0, aguardandoAcao: false,
     intencoesVistas: {}, botChave: '', botTimer: null, testeIds: null,
-    menuAberto: false, menuSecao: 'placar', cartaAmpliada: null, ultimoJogo: null,
+    menuAberto: false, menuSecao: 'placar', manualAberto: false, cartaAmpliada: null, ultimoJogo: null,
     ultimoMeuId: null, suprimirAnimacao: {}, arrasto: null,
     animacaoToken: 0, animacaoTimers: [], encaixeAte: 0
   };
@@ -1061,6 +1061,101 @@
   }
   function resumoHtml() { return ''; }
 
+
+  /* v40 — manual visual da tela inicial: logo oficial, cartas reais
+     do jogo e exemplos didáticos de cada etapa, sem sair da tela
+     inicial. O botão "Ver manual" abre; "Entendi" ou tocar fora fecha. */
+  function manualCartaHtml(carta, qtd, classe) {
+    return '<span class="manual-carta' + (classe ? ' ' + classe : '') + '">' +
+      cartaImg(carta, '') +
+      (qtd ? '<b>' + qtd + '</b>' : '') + '</span>';
+  }
+  function manualHtml() {
+    if (!ui.manualAberto) return '';
+    var seteEspecies = ['flamingo-01', 'coruja-01', 'tucano-01', 'arara-01',
+      'pato-01', 'magpie-01', 'robin-01'].map(function (carta) {
+        return manualCartaHtml(carta, 1);
+      }).join('');
+    return '<div class="manual-fundo" id="manual-fundo">' +
+      '<section class="manual" role="dialog" aria-modal="true" ' +
+      'aria-label="Manual do CuBirds">' +
+      '<button class="manual-fechar-topo" id="manual-fechar-topo" ' +
+      'aria-label="Fechar manual">×</button>' +
+      '<div class="manual-logo">' + logoHtml() + '</div>' +
+      '<h2>Manual do jogo</h2>' +
+      '<p class="manual-intro">Junte bandos na sua coleção e seja a ' +
+      'primeira pessoa a completar o objetivo.</p>' +
+
+      '<article class="manual-passo"><h3><span>1</span> Objetivo</h3>' +
+      '<p>Vença de um destes dois jeitos:</p>' +
+      '<div class="manual-exemplo manual-colecao-exemplo">' + seteEspecies +
+      '</div><p class="manual-legenda"><b>7 espécies diferentes</b> ' +
+      'na coleção</p><p class="manual-ou">ou</p>' +
+      '<div class="manual-exemplo">' + manualCartaHtml('arara-02', 3) +
+      manualCartaHtml('tucano-02', 3) + '</div>' +
+      '<p class="manual-legenda"><b>2 espécies</b> com pelo menos ' +
+      '<b>3 cartas</b> de cada uma</p></article>' +
+
+      '<article class="manual-passo"><h3><span>2</span> Preparação</h3>' +
+      '<p>De 2 a 5 jogadores. No meio ficam <b>4 cercas</b>, cada uma ' +
+      'com 3 cartas. Você começa com <b>8 cartas na mão</b> e ' +
+      '<b>1 carta na coleção</b>.</p>' +
+      '<div class="manual-exemplo manual-cerca-exemplo">' +
+      manualCartaHtml('robin-02') + manualCartaHtml('pato-02') +
+      manualCartaHtml('coruja-02') + '</div>' +
+      '<p class="manual-legenda">Uma cerca com 3 cartas</p></article>' +
+
+      '<article class="manual-passo"><h3><span>3</span> Sua jogada</h3>' +
+      '<p>Escolha uma espécie e jogue <b>todas as cartas dela</b> que ' +
+      'estão na sua mão, numa <b>ponta</b> de uma cerca. Nunca no meio.</p>' +
+      '<div class="manual-exemplo">' + manualCartaHtml('arara-03', 3) +
+      '<span class="manual-seta" aria-hidden="true">→</span>' +
+      '<span class="manual-ponta">ponta da cerca</span></div>' +
+      '<p class="manual-legenda">As 3 cartas iguais vão juntas</p></article>' +
+
+      '<article class="manual-passo"><h3><span>4</span> Cercar</h3>' +
+      '<p>Se a mesma espécie já estiver na cerca, você <b>pega para a ' +
+      'sua mão</b> as cartas que ficaram entre as suas e a igual mais ' +
+      'próxima.</p>' +
+      '<div class="manual-exemplo manual-cerca-exemplo">' +
+      manualCartaHtml('arara-04') +
+      manualCartaHtml('robin-03', null, 'manual-destaque') +
+      manualCartaHtml('tucano-03') +
+      manualCartaHtml('arara-05', 2, 'manual-jogada') + '</div>' +
+      '<p class="manual-legenda">Você jogou nas araras: a carta do meio ' +
+      'vai para a sua mão</p></article>' +
+
+      '<article class="manual-passo"><h3><span>5</span> Se não cercar</h3>' +
+      '<p>Quando nenhuma carta é cercada, escolha: <b>comprar 2 cartas</b> ' +
+      'do monte ou <b>não comprar</b>.</p>' +
+      '<div class="manual-exemplo">' + manualCartaHtml('verso', 2) +
+      '<span class="manual-ou">ou</span>' +
+      '<span class="manual-ponta">não comprar</span></div></article>' +
+
+      '<article class="manual-passo"><h3><span>6</span> Completar um bando</h3>' +
+      '<p>Depois da jogada, se tiver cartas suficientes de uma espécie, ' +
+      'complete <b>um bando por turno</b>. No canto da carta, os números ' +
+      'mostram o bando pequeno e o grande: nesta carta, <b>6 ou 9</b>.</p>' +
+      '<div class="manual-exemplo">' + manualCartaHtml('robin-04', 6) +
+      '<span class="manual-seta" aria-hidden="true">→</span>' +
+      manualCartaHtml('robin-05', 2) +
+      '<span class="manual-mais">+</span>' +
+      manualCartaHtml('verso', 4, 'manual-descarte') + '</div>' +
+      '<p class="manual-legenda">Bando grande: guarda 2 na coleção e ' +
+      'descarta o resto. Bando pequeno: guarda 1.</p></article>' +
+
+      '<article class="manual-passo"><h3><span>7</span> Mão vazia</h3>' +
+      '<p>Se a sua mão acabar, <b>compre 2 e continue</b> ou comece uma ' +
+      '<b>nova rodada</b> para todo mundo. As cercas e as coleções ' +
+      'continuam como estão.</p>' +
+      '<div class="manual-exemplo">' + manualCartaHtml('verso', 2) +
+      '<span class="manual-ou">ou</span>' +
+      '<span class="manual-ponta">nova rodada</span></div></article>' +
+
+      '<button class="botao manual-entendi" id="manual-fechar">Entendi</button>' +
+      '</section></div>';
+  }
+
   function renderInicio() {
     ui.tela = 'inicio';
     if (ui.atualizacaoPendente > VERSAO) { aplicarAtualizacao(ui.atualizacaoPendente); return; }
@@ -1126,7 +1221,7 @@
         '</div>' +
       '</div></section>' +
       '<footer class="rodape"><b>versão ' +
-      VERSAO + '</b></footer></main>';
+      VERSAO + '</b></footer>' + manualHtml() + '</main>';
     var apelido = document.getElementById('apelido');
     var codigo = document.getElementById('codigo');
     apelido.addEventListener('input', function () {
@@ -1163,7 +1258,25 @@
     document.getElementById('criar').addEventListener('click', criarSala);
     document.getElementById('entrar').addEventListener('click', entrarNaSala);
     document.getElementById('manual').addEventListener('click', function () {
-      toast('Manual entra na próxima etapa.');
+      ui.manualAberto = true;
+      renderInicio();
+      var fechar = document.getElementById('manual-fechar');
+      if (fechar) fechar.focus();
+    });
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#manual-fechar, #manual-fechar-topo'),
+      function (btn) {
+        btn.addEventListener('click', function () {
+          ui.manualAberto = false;
+          renderInicio();
+        });
+      });
+    var manualFundo = document.getElementById('manual-fundo');
+    if (manualFundo) manualFundo.addEventListener('click', function (ev) {
+      if (ev.target === manualFundo) {
+        ui.manualAberto = false;
+        renderInicio();
+      }
     });
     document.getElementById('video').addEventListener('click', function () {
       toast('Vídeo entra depois.');
