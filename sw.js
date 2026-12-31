@@ -1,8 +1,8 @@
-/* Cubirds v8 — atualização automática do web app.
+/* Cubirds v9 — atualização automática do web app.
    Network-first: com internet, sempre busca a versão nova no servidor;
    o cache só entra como reserva quando está sem internet. */
 'use strict';
-var CACHE = 'cubirds-v8';
+var CACHE = 'cubirds-v9';
 
 self.addEventListener('install', function (event) {
   event.waitUntil(self.skipWaiting());

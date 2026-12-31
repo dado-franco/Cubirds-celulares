@@ -1,21 +1,24 @@
-/* Cubirds v6 — tela inicial, salas com código de 3 letras e hall.
+/* Cubirds v9 — tela inicial, salas com código de 3 letras e hall.
    Mesmo esquema dos outros jogos: quem cria a sala é o anfitrião,
    os outros entram pelo código, ficam no hall e o anfitrião inicia.
    A parte interna do jogo ainda é provisória: nenhuma regra aqui. */
 (function () {
   'use strict';
-  var VERSAO = 8;
+  var VERSAO = 9;
   var MAX_JOGADORES = 6;
   var CODIGO_TESTE = 'XXX';
+  /* Cor de cada personagem: borda, check e bolinha usam esta cor.
+     Quando o fundo do círculo já é dessa família (coruja azul sobre
+     azul, tucano verde sobre verde), entra outro tom da mesma cor. */
   var PERSONAGENS = [
-    { id: 'flamingo', nome: 'Flamingo', cor: '#FA9EB9' },
-    { id: 'coruja', nome: 'Coruja', cor: '#F7A41A' },
-    { id: 'tucano', nome: 'Tucano', cor: '#F5B843' },
-    { id: 'arara', nome: 'Arara', cor: '#E5370E' },
-    { id: 'pato', nome: 'Pato', cor: '#007578' },
-    { id: 'magpie', nome: 'Magpie', cor: '#0053A1' },
-    { id: 'warbler', nome: 'Warbler', cor: '#C3A776' },
-    { id: 'robin', nome: 'Robin', cor: '#EE691E' }
+    { id: 'flamingo', nome: 'Flamingo', cor: '#FA9EB9', check: '#222A30' },
+    { id: 'coruja', nome: 'Coruja', cor: '#6CC4D5', check: '#222A30' },
+    { id: 'tucano', nome: 'Tucano', cor: '#005F45', check: '#FDFDFD' },
+    { id: 'arara', nome: 'Arara', cor: '#E5370E', check: '#FDFDFD' },
+    { id: 'pato', nome: 'Pato', cor: '#C3A776', check: '#222A30' },
+    { id: 'magpie', nome: 'Magpie', cor: '#4A4968', check: '#FDFDFD' },
+    { id: 'warbler', nome: 'Warbler', cor: '#C3A776', check: '#222A30' },
+    { id: 'robin', nome: 'Robin', cor: '#EE691E', check: '#FDFDFD' }
   ];
   function personagemValido(id) {
     return PERSONAGENS.some(function (x) { return x.id === id; }) ? id : 'flamingo';
@@ -340,19 +343,13 @@
       'pinheiros-fundo', 'arvores-fundo2', 'arvore-grande', 'pinheiro-alto',
       'pinheiro-pequeno', 'casa-fundo', 'casa-frente', 'vaca-fundo',
       'vaca-frente', 'arbusto-a', 'arbusto-b', 'arbusto-c',
-      'capim-chao', 'tufo-a', 'tufo-b', 'poste-cerca',
-      'arame-cerca'
+      'capim-chao', 'tufo-a', 'tufo-b'
     ];
     var passaros = '<svg class="passaros-ceu" viewBox="0 0 390 150" aria-hidden="true">' +
       '<g fill="none" stroke="#005F45" stroke-width="3" stroke-linecap="round" opacity=".55">' +
       '<path d="M18 34 q7-8 14 0 q7-8 14 0"/><path d="M52 58 q5-6 10 0 q5-6 10 0"/>' +
       '<path d="M318 26 q6-7 12 0 q6-7 12 0"/><path d="M348 62 q5-6 10 0 q5-6 10 0"/>' +
-      '<path d="M292 88 q4-5 8 0 q4-5 8 0"/></g></svg>' +
-      '<svg class="passaros-arame" viewBox="0 0 120 44" aria-hidden="true">' +
-      '<g fill="#222A30" opacity=".8">' +
-      '<path d="M14 30 q3-12 12-13 q8-1 10 7 l7 2-7 3 q-1 8-9 9 l-2 6-3-6 q-8-1-8-8z"/>' +
-      '<path d="M58 32 q2-9 9-10 q6-1 8 5 l5 2-5 2 q-1 6-7 7 l-1 5-2-5 q-6-1-7-6z" opacity=".75"/>' +
-      '</g></svg>';
+      '<path d="M292 88 q4-5 8 0 q4-5 8 0"/></g></svg>';
     return '<div class="cenario" aria-hidden="true">' +
       '<div class="colina colina-a"></div><div class="colina colina-b"></div>' +
       itens.map(function (nome) {
@@ -361,6 +358,8 @@
       '<img class="tufo-c" src="' + asset('inicio/tufo-a') + '" alt="">' +
       '<img class="tufo-d" src="' + asset('inicio/tufo-b') + '" alt="">' +
       '<img class="tufo-e" src="' + asset('inicio/tufo-a') + '" alt="">' +
+      '<img class="vaca-c" src="' + asset('inicio/vaca-fundo') + '" alt="">' +
+      '<img class="vaca-d" src="' + asset('inicio/vaca-frente') + '" alt="">' +
       passaros + '</div>';
   }
   function resumoHtml() { return ''; }
@@ -382,7 +381,7 @@
       '<div class="resumo" aria-hidden="true"></div>' +
       '<div class="grade">' + PERSONAGENS.map(function (personagem) {
         return '<div class="opcao' + (personagem.id === ui.personagem ? ' sel' : '') +
-          '" style="--cor:' + personagem.cor + '">' +
+          '" style="--cor:' + personagem.cor + ';--check:' + personagem.check + '">' +
           '<button class="char" type="button" data-personagem="' + personagem.id +
           '" aria-label="' + personagem.nome + '">' +
           personagemAnimadoHtml(personagem) + '</button>' +
