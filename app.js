@@ -1,10 +1,11 @@
-/* Cubirds v15 — botão Continuar partida salva na tela inicial para voltar
-   à sala com a mesma identidade depois de sair ou fechar o aplicativo.
+/* Cubirds v16 — sem bando não pergunta nada e o turno continua sozinho;
+   tela do jogo travada na largura do celular, arrasto sem tremor e
+   animações um pouco mais devagar.
    Quem cria a sala é o anfitrião e guarda a verdade da partida: os outros
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 15;
+  var VERSAO = 16;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -284,6 +285,13 @@
     }
     passarTurno(estado);
   }
+  /* Sem bando possível não há decisão: fecha o turno direto, sem perguntar
+     "continuar". Só para na etapa do bando quando existe bando de verdade. */
+  function avancarAposJogada(estado) {
+    var jogo = estado.jogo;
+    if (opcoesDeBando(jogo, jogo.turnoId).length) jogo.etapa = 'bando';
+    else fecharTurno(estado);
+  }
   function validarTurno(estado, jogadorId, etapa) {
     if (!estado || estado.fase !== 'jogo' || !estado.jogo) {
       return { ok: false, erro: 'A partida ainda não começou.' };
@@ -316,9 +324,9 @@
     if (pegas.length) {
       jogo.maos[jogadorId] = jogo.maos[jogadorId].concat(pegas);
       reporCerca(jogo, jogo.cercas[cercaIdx], rand);
-      jogo.etapa = 'bando';
       jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' cercou e pegou ' +
         pegas.length + (pegas.length === 1 ? ' carta.' : ' cartas.');
+      avancarAposJogada(estado);
     } else {
       jogo.etapa = 'comprar';
       jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' não cercou nenhum pássaro.';
@@ -337,7 +345,7 @@
     } else {
       jogo.mensagem = nomeDoJogador(estado, jogadorId) + ' não comprou.';
     }
-    jogo.etapa = 'bando';
+    avancarAposJogada(estado);
     return { ok: true, estado: estado };
   }
   function decidirBando(estado, jogadorId, especie) {
@@ -1078,10 +1086,11 @@
         '<button class="escolha" data-acao="comprar-nao"><span>Não comprar</span></button>';
     } else if (jogo.etapa === 'bando') {
       var opcoes = opcoesDeBando(jogo, ui.meuId);
+      /* Sem bando não pergunta nada (o turno já fecha sozinho na regra);
+         estado antigo salvo nesta etapa é destravado no renderJogo. */
+      if (!opcoes.length) return '';
       titulo = 'Quer completar um bando?';
-      texto = opcoes.length
-        ? 'Só pode completar um bando por turno. Ao completar, usa todas as cartas daquela espécie que estão na sua mão.'
-        : 'Agora não dá para completar um bando.';
+      texto = 'Só pode completar um bando por turno. Ao completar, usa todas as cartas daquela espécie que estão na sua mão.';
       escolhas = opcoes.map(function (o) {
         var carta = (jogo.maos[ui.meuId] || []).filter(function (c) {
           return especieDaCarta(c) === o.especie;
@@ -1092,7 +1101,7 @@
           ' na mão · guarda ' + o.guarda + ' na coleção · descarta ' +
           (o.qtd - o.guarda) + '</small></span></button>';
       }).join('') + '<button class="escolha" data-acao="bando-nao"><span>' +
-        (opcoes.length ? 'Não completar bando agora' : 'Continuar') + '</span></button>';
+        'Não completar bando agora</span></button>';
     } else if (jogo.etapa === 'mao-vazia') {
       titulo = 'Sua mão acabou';
       texto = 'Você pode comprar 2 cartas e continuar a rodada, ou começar uma nova rodada com todos recebendo 8 cartas. As cercas e coleções continuam.';
@@ -1236,7 +1245,7 @@
       clone.style.left = x0 + 'px';
       clone.style.top = y0 + 'px';
       document.body.appendChild(clone);
-      var atraso = Math.min(i * 45, 720);
+      var atraso = Math.min(i * 70, 980);
       requestAnimationFrame(function () {
         clone.style.transitionDelay = atraso + 'ms';
         clone.style.transform = 'translate(' + (x1 - x0) + 'px,' + (y1 - y0) +
@@ -1244,8 +1253,8 @@
       });
       setTimeout(function () {
         clone.style.opacity = '0';
-        setTimeout(function () { clone.remove(); }, 160);
-      }, atraso + 560);
+        setTimeout(function () { clone.remove(); }, 220);
+      }, atraso + 860);
     });
   }
   /* Arrastar a própria espécie até a ponta da cerca. Enquanto arrasta,
@@ -1280,21 +1289,34 @@
         }).join('') + '<b>' + cartas.length + '</b>';
         document.body.appendChild(clone);
         a.clone = clone;
-        Array.prototype.forEach.call(document.querySelectorAll('.ponta'), function (p) {
-          p.classList.add('pronta');
-          if (!p.querySelector('.ponta-fantasma')) {
-            var fantasma = document.createElement('span');
-            fantasma.className = 'ponta-fantasma';
-            fantasma.innerHTML = cartaImg(cartas[0], '');
-            p.insertBefore(fantasma, p.firstChild);
-          }
-        });
+        document.body.classList.add('arrastando');
+        /* Retângulos das pontas guardados uma vez só, antes de qualquer
+           mudança de texto/classe: o alvo do arrasto não depende de
+           elementFromPoint nem do layout mexendo embaixo do dedo. Era isso
+           que fazia tremer para a direita — o texto longo da barra expandia
+           a grade, a ponta direita saía da tela e o alvo ligava/desligava. */
+        a.pontas = Array.prototype.map.call(document.querySelectorAll('.ponta'),
+          function (p) {
+            p.classList.add('pronta');
+            if (!p.querySelector('.ponta-fantasma')) {
+              var fantasma = document.createElement('span');
+              fantasma.className = 'ponta-fantasma';
+              fantasma.innerHTML = cartaImg(cartas[0], '');
+              p.insertBefore(fantasma, p.firstChild);
+            }
+            var r = p.getBoundingClientRect();
+            return { el: p, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+          });
+        clone.style.left = '0px'; clone.style.top = '0px';
       }
-      a.clone.style.left = (ev.clientX - 31) + 'px';
-      a.clone.style.top = (ev.clientY - 62) + 'px';
-      a.clone.style.transform = 'rotate(' + Math.max(-7, Math.min(7, dx / 14)) + 'deg)';
-      var sob = document.elementFromPoint(ev.clientX, ev.clientY);
-      var ponta = sob && sob.closest ? sob.closest('.ponta') : null;
+      a.clone.style.transform = 'translate3d(' + (ev.clientX - 31) + 'px,' +
+        (ev.clientY - 62) + 'px,0) rotate(' +
+        Math.max(-5, Math.min(5, dx / 24)) + 'deg)';
+      var alvo = (a.pontas || []).filter(function (q) {
+        return ev.clientX >= q.left && ev.clientX <= q.right &&
+          ev.clientY >= q.top && ev.clientY <= q.bottom;
+      })[0];
+      var ponta = alvo ? alvo.el : null;
       if (ponta !== a.ponta) {
         a.ponta = ponta;
         Array.prototype.forEach.call(document.querySelectorAll('.ponta'), function (p) {
@@ -1314,12 +1336,12 @@
                 el.classList.add('cercada');
               }
             });
-          if (status) status.textContent = cercadas.length
-            ? 'Vai cercar ' + cercadas.length + (cercadas.length === 1 ? ' carta' : ' cartas') +
-              ' — solte para jogar.'
-            : 'Não vai cercar nenhuma — solte para jogar.';
-        } else if (status) {
-          status.textContent = 'Arraste até uma ponta de cerca.';
+          var novoTexto = cercadas.length
+            ? 'Vai cercar ' + cercadas.length + ' — solte para jogar.'
+            : 'Solte para jogar.';
+          if (status && status.textContent !== novoTexto) status.textContent = novoTexto;
+        } else if (status && status.textContent !== 'Arraste até uma ponta.') {
+          status.textContent = 'Arraste até uma ponta.';
         }
       }
     });
@@ -1327,26 +1349,25 @@
       var a = ui.arrasto;
       if (!a || a.btn !== btn || ev.pointerId !== a.pointerId) return;
       ui.arrasto = null;
+      document.body.classList.remove('arrastando');
       if (!a.ativo) return;
       ui.suprimirCliqueAte = Date.now() + 400;
       var clone = a.clone, ponta = a.ponta;
       if (ponta) {
         var rect = ponta.getBoundingClientRect();
         (a.cartas || []).forEach(function (c) { ui.suprimirAnimacao[c] = Date.now(); });
-        clone.style.transition = 'left .18s ease, top .18s ease, transform .18s ease';
-        clone.style.left = (rect.left + rect.width / 2 - 31) + 'px';
-        clone.style.top = (rect.top + rect.height / 2 - 43) + 'px';
-        clone.style.transform = 'rotate(0deg)';
-        setTimeout(function () { clone.remove(); }, 200);
+        clone.style.transition = 'transform .3s ease';
+        clone.style.transform = 'translate3d(' + (rect.left + rect.width / 2 - 31) +
+          'px,' + (rect.top + rect.height / 2 - 43) + 'px,0) rotate(0deg)';
+        setTimeout(function () { clone.remove(); }, 320);
         enviarAcao({ tipo: 'jogar', especie: a.especie,
           cerca: Number(ponta.dataset.cerca), lado: ponta.dataset.lado });
       } else {
         var volta = btn.getBoundingClientRect();
-        clone.style.transition = 'left .22s ease, top .22s ease, transform .22s ease';
-        clone.style.left = (volta.left + volta.width / 2 - 31) + 'px';
-        clone.style.top = (volta.top + volta.height / 2 - 43) + 'px';
-        clone.style.transform = 'rotate(0deg)';
-        setTimeout(function () { clone.remove(); renderJogo(); }, 230);
+        clone.style.transition = 'transform .34s ease';
+        clone.style.transform = 'translate3d(' + (volta.left + volta.width / 2 - 31) +
+          'px,' + (volta.top + volta.height / 2 - 43) + 'px,0) rotate(0deg)';
+        setTimeout(function () { clone.remove(); renderJogo(); }, 360);
       }
     }
     btn.addEventListener('pointerup', terminar);
@@ -1512,6 +1533,16 @@
             esc(g.especie.nome) + (bando ? '<br>' + bando : '') + '</small></button>';
         }).join('') + '</div></section>' +
       folhaDecisaoHtml(jogo) + menuHtml(jogo, eu) + cartaAmpliadaHtml() + '</main>';
+    /* Partida salva de versão antiga parada em "bando" sem bando possível:
+       destrava sozinha, sem perguntar continuar. */
+    if (jogo.etapa === 'bando' && jogo.turnoId === ui.meuId && !ui.aguardandoAcao &&
+        !opcoesDeBando(jogo, ui.meuId).length) {
+      var chaveAuto = (ui.estado.seq || 0) + ':' + jogo.turnoId + ':' + jogo.rodada;
+      if (ui.autoBandoChave !== chaveAuto) {
+        ui.autoBandoChave = chaveAuto;
+        setTimeout(function () { enviarAcao({ tipo: 'bando', especie: null }); }, 60);
+      }
+    }
     document.getElementById('sair').addEventListener('click', sairDaSala);
     var alternar = document.getElementById('alternar-jogador');
     function abrirMenu(secao) {
