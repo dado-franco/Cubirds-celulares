@@ -4,7 +4,7 @@
    A parte interna do jogo ainda é provisória: nenhuma regra aqui. */
 (function () {
   'use strict';
-  var VERSAO = 7;
+  var VERSAO = 8;
   var MAX_JOGADORES = 6;
   var CODIGO_TESTE = 'XXX';
   var PERSONAGENS = [
@@ -341,8 +341,7 @@
       'pinheiro-pequeno', 'casa-fundo', 'casa-frente', 'vaca-fundo',
       'vaca-frente', 'arbusto-a', 'arbusto-b', 'arbusto-c',
       'capim-chao', 'tufo-a', 'tufo-b', 'poste-cerca',
-      'arame-cerca', 'borboleta-a', 'borboleta-b', 'abelha-a',
-      'libelula-a'
+      'arame-cerca'
     ];
     var passaros = '<svg class="passaros-ceu" viewBox="0 0 390 150" aria-hidden="true">' +
       '<g fill="none" stroke="#005F45" stroke-width="3" stroke-linecap="round" opacity=".55">' +
@@ -358,7 +357,11 @@
       '<div class="colina colina-a"></div><div class="colina colina-b"></div>' +
       itens.map(function (nome) {
         return '<img class="' + nome + '" src="' + asset('inicio/' + nome) + '" alt="">';
-      }).join('') + passaros + '</div>';
+      }).join('') +
+      '<img class="tufo-c" src="' + asset('inicio/tufo-a') + '" alt="">' +
+      '<img class="tufo-d" src="' + asset('inicio/tufo-b') + '" alt="">' +
+      '<img class="tufo-e" src="' + asset('inicio/tufo-a') + '" alt="">' +
+      passaros + '</div>';
   }
   function resumoHtml() { return ''; }
 
@@ -371,8 +374,11 @@
       '<img class="logo" src="' + (window.CUBIRDS_LOGO || asset('logo')) +
         '" alt="CuBirds">' +
       '<h1>Digite seu apelido e escolha seu pássaro</h1>' +
-      '<input class="apelido" id="apelido" maxlength="16" autocomplete="nickname" ' +
-        'placeholder="Seu apelido" value="' + esc(ui.apelido) + '">' +
+      '<div class="apelido-caixa">' +
+        '<img class="borboleta-apelido" src="' + asset('inicio/borboleta-a') +
+          '" alt="" aria-hidden="true">' +
+        '<input class="apelido" id="apelido" maxlength="16" autocomplete="nickname" ' +
+          'placeholder="Seu apelido" value="' + esc(ui.apelido) + '"></div>' +
       '<div class="resumo" aria-hidden="true"></div>' +
       '<div class="grade">' + PERSONAGENS.map(function (personagem) {
         return '<div class="opcao' + (personagem.id === ui.personagem ? ' sel' : '') +
@@ -384,7 +390,10 @@
           personagem.nome + '</span></div>';
       }).join('') + '</div>' +
       '<div class="acoes">' +
-        '<button class="botao criar" id="criar">Criar uma sala</button>' +
+        '<div class="criar-caixa">' +
+          '<img class="abelha-criar" src="' + asset('inicio/abelha-a') +
+            '" alt="" aria-hidden="true">' +
+          '<button class="botao criar" id="criar">Criar uma sala</button></div>' +
         '<div class="entrar-linha">' +
           '<input class="codigo" id="codigo" maxlength="3" autocomplete="off" ' +
             'autocapitalize="characters" placeholder="Código" value="' +
@@ -395,8 +404,11 @@
           '<button class="botao menor" id="manual">Ver manual</button>' +
           '<button class="botao menor" id="video">Ver vídeo</button>' +
         '</div>' +
+        '<div class="libelula-linha" aria-hidden="true">' +
+          '<img class="libelula-botoes" src="' + asset('inicio/libelula-a') +
+            '" alt=""></div>' +
       '</div></section>' +
-      '<footer class="rodape">os pássaros se reúnem nas cercas<br><b>versão ' +
+      '<footer class="rodape"><b>versão ' +
       VERSAO + '</b></footer></main>';
     var apelido = document.getElementById('apelido');
     var codigo = document.getElementById('codigo');
@@ -480,7 +492,7 @@
           '<button class="btn-sair" id="sair">Sair da sala</button>' +
         '</div>' +
       '</div>' +
-      '<footer class="rodape">os pássaros se reúnem nas cercas<br><b>versão ' + VERSAO + '</b></footer></main>';
+      '<footer class="rodape"><b>versão ' + VERSAO + '</b></footer></main>';
     document.getElementById('copiar-codigo').addEventListener('click', function () {
       copiar(ui.estado.codigo, 'Código copiado.');
     });
@@ -504,7 +516,7 @@
         '<p class="aguardando">A parte interna do jogo entra na próxima etapa.</p>' +
         '<div class="acoes"><button class="btn-sair" id="sair">Sair da sala</button></div>' +
       '</div>' +
-      '<footer class="rodape">os pássaros se reúnem nas cercas<br><b>versão ' + VERSAO + '</b></footer></main>';
+      '<footer class="rodape"><b>versão ' + VERSAO + '</b></footer></main>';
     document.getElementById('sair').addEventListener('click', sairDaSala);
   }
   function render() {
