@@ -2,7 +2,7 @@
    Network-first: com internet, sempre busca a versão nova no servidor;
    o cache só entra como reserva quando está sem internet. */
 'use strict';
-var CACHE = 'cubirds-v45';
+var CACHE = 'cubirds-v46';
 
 self.addEventListener('install', function (event) {
   event.waitUntil(self.skipWaiting());

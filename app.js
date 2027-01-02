@@ -1,4 +1,4 @@
-/* Cubirds v45 — vídeo explicativo aprovado (v3, voz masculina animada, pronúncia "Cúbards") no botão "Ver vídeo" da tela inicial, abrindo em popup sem sair da tela; v44 — copiar código e copiar convite menores e discretos, numa fileirinha logo abaixo do código da sala, fora das ações principais; v43 — "é a sua vez" em texto branco negrito, com contorno vermelho piscante ao redor das letras e sem caixa atrás; v42 — coleção com as cartas das espécies lado a lado, sem uma cobrir a outra (o flamingo e o número do conjunto ficam inteiros e visíveis); v41 — "é a sua vez" sem caixinha: letras vermelhas iluminadas, com aura difusa e brilho atravessando o texto, piscando sobre a barra cinza; v40 — coleção sem uma carta cobrindo a outra e número de cada bando visível; manual visual na tela inicial, com logo oficial, cartas reais e exemplos didáticos; v39 — bando pequeno ou grande em caixinha legível, na largura da carta e dentro da mão; "é a sua vez" em branco negrito sobre fundo vermelho sofisticado piscando, na barra cinza; v38 — descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
+/* Cubirds v46 — celebração de vitória para todos: espera a última jogada assentar e abre caixa com personagem vencedor, troféu, confetes e placar; v45 — vídeo explicativo aprovado (v3, voz masculina animada, pronúncia "Cúbards") no botão "Ver vídeo" da tela inicial, abrindo em popup sem sair da tela; v44 — copiar código e copiar convite menores e discretos, numa fileirinha logo abaixo do código da sala, fora das ações principais; v43 — "é a sua vez" em texto branco negrito, com contorno vermelho piscante ao redor das letras e sem caixa atrás; v42 — coleção com as cartas das espécies lado a lado, sem uma cobrir a outra (o flamingo e o número do conjunto ficam inteiros e visíveis); v41 — "é a sua vez" sem caixinha: letras vermelhas iluminadas, com aura difusa e brilho atravessando o texto, piscando sobre a barra cinza; v40 — coleção sem uma carta cobrindo a outra e número de cada bando visível; manual visual na tela inicial, com logo oficial, cartas reais e exemplos didáticos; v39 — bando pequeno ou grande em caixinha legível, na largura da carta e dentro da mão; "é a sua vez" em branco negrito sobre fundo vermelho sofisticado piscando, na barra cinza; v38 — descrição da carta sucinta e popup do logo com regras e sair, diferente do placar; v37 — animações uma etapa de cada vez, na sequência do
    jogo, sem voos simultâneos para lugares diferentes; v36 — barra da
    sua vez cinza, com o "é a sua vez" maior em vermelho piscando;
    v35 — sair só com a portinha e o SAIR, um pouco maior,
@@ -18,7 +18,7 @@
    aparelhos mandam intenções e adotam o estado que o anfitrião publica. */
 (function () {
   'use strict';
-  var VERSAO = 45;
+  var VERSAO = 46;
   var MAX_JOGADORES = 5;
   var CODIGO_TESTE = 'XXX';
   /* Cor de cada personagem: borda, check e bolinha usam esta cor.
@@ -749,7 +749,7 @@
     atualizacaoPendente: 0, recarregandoAtualizacao: false, verificandoAtualizacao: false,
     selecionada: null, pendente: null, intencaoSeq: 0, aguardandoAcao: false,
     intencoesVistas: {}, botChave: '', botTimer: null, testeIds: null,
-    menuAberto: false, menuSecao: 'placar', manualAberto: false, videoAberto: false, cartaAmpliada: null, ultimoJogo: null,
+    menuAberto: false, menuSecao: 'placar', fimChave: null, fimDesde: 0, fimFechadoChave: null, manualAberto: false, videoAberto: false, cartaAmpliada: null, ultimoJogo: null,
     ultimoMeuId: null, suprimirAnimacao: {}, arrasto: null,
     animacaoToken: 0, animacaoTimers: [], encaixeAte: 0
   };
@@ -1375,6 +1375,12 @@
     var btn = document.getElementById('comecar');
     if (btn) btn.addEventListener('click', iniciarJogo);
     document.getElementById('sair').addEventListener('click', sairDaSala);
+    var celebracaoSair = document.getElementById('celebracao-sair');
+    if (celebracaoSair) celebracaoSair.addEventListener('click', sairDaSala);
+    var celebracaoVerMesa = document.getElementById('celebracao-ver-mesa');
+    if (celebracaoVerMesa) celebracaoVerMesa.addEventListener('click', function () {
+      ui.fimFechadoChave = ui.fimChave; renderJogo();
+    });
   }
 
   function cartaImg(carta, classe) {
@@ -1480,15 +1486,67 @@
       escolhas = '<button class="escolha principal" data-acao="mao-comprar">' +
         cartaImg('verso', '') + '<span>Comprar 2 e continuar</span></button>' +
         '<button class="escolha" data-acao="mao-nova"><span>Nova rodada para todos</span></button>';
-    } else if (jogo.etapa === 'fim') {
-      var venceuEu = jogo.vencedorId === ui.meuId;
-      titulo = venceuEu ? 'Você venceu!' : nomeDoJogador(ui.estado, jogo.vencedorId) + ' venceu!';
-      texto = 'Coleção vencedora: 7 espécies diferentes ou 2 espécies com pelo menos 3 cartas.';
-      escolhas = '<button class="escolha principal" data-acao="sair"><span>Sair da sala</span></button>';
     }
     if (!titulo) return '';
     return '<div class="folha-fundo"><div class="folha" role="dialog" aria-modal="true"><h2>' +
       esc(titulo) + '</h2><p>' + esc(texto) + '</p><div class="escolhas">' + escolhas +
+      '</div></div></div>';
+  }
+
+
+  /* v46 — vitória clara para todos, como no Odin: a última jogada
+     assenta por 2,6 segundos e então abre, na tela de cada
+     participante, a caixa com o personagem vencedor, troféu,
+     confetes caindo e o placar. Antes só quem venceu via a folha
+     de fim; os outros só liam uma linha na barra de vez. */
+  function celebracaoFimHtml(jogo) {
+    if (jogo.etapa !== 'fim' || !jogo.vencedorId) return '';
+    var chave = jogo.rodada + ':' + jogo.vencedorId;
+    if (ui.fimFechadoChave === chave) return '';
+    if (ui.fimChave !== chave) {
+      ui.fimChave = chave; ui.fimDesde = Date.now();
+      setTimeout(function () { renderJogo(); }, 2650);
+      return '';
+    }
+    if (Date.now() - ui.fimDesde < 2600) return '';
+    var vencedor = ui.estado.jogadores.filter(function (j) {
+      return j.id === jogo.vencedorId;
+    })[0];
+    if (!vencedor) return '';
+    var cores = ['#FA9EB9', '#F7A41A', '#E5370E', '#EE691E', '#F5B843',
+      '#007578', '#0053A1', '#BFDC09', '#6CC4D5'];
+    var confetes = '';
+    for (var i = 0; i < 42; i++) {
+      confetes += '<i class="confete" style="left:' + ((i * 37) % 100) +
+        '%;background:' + cores[i % cores.length] + ';animation-delay:' +
+        ((i % 14) * 0.22) + 's;animation-duration:' + (2.6 + (i % 5) * 0.45) +
+        's"></i>';
+    }
+    var linhas = ui.estado.jogadores.map(function (j) {
+      var trofeus = (jogo.vitorias && jogo.vitorias[j.id]) || 0;
+      return '<div class="placar-linha' + (j.id === jogo.vencedorId ? ' linha-vencedor' : '') + '">' +
+        personagemAnimadoHtml(personagemPorId(j.personagem)) +
+        '<div class="placar-dados"><div class="placar-nome">' + esc(j.nome) +
+        (j.id === jogo.vencedorId ? ' 🏆' : '') +
+        '</div><div class="chips-colecao">' + colecaoResumoHtml(jogo.colecoes[j.id]) +
+        '</div></div><div class="placar-numeros">' +
+        '<span class="placar-trofeus" aria-label="' + trofeus +
+        ' rodadas ganhas">🏆 ' + trofeus + '</span>' +
+        cartasNaMaoHtml((jogo.maos[j.id] || []).length) + '</div></div>';
+    }).join('');
+    var titulo = jogo.vencedorId === ui.meuId ? 'Você venceu!' :
+      esc(vencedor.nome) + ' venceu!';
+    return '<div class="celebracao-fundo" role="dialog" aria-modal="true" aria-label="' +
+      titulo + '">' + confetes + '<div class="celebracao-caixa">' +
+      '<div class="celebracao-trofeu" aria-hidden="true">🏆</div>' +
+      '<div class="celebracao-personagem">' +
+      personagemAnimadoHtml(personagemPorId(vencedor.personagem)) + '</div>' +
+      '<h2>' + titulo + '</h2>' +
+      '<p>Coleção vencedora: 7 espécies diferentes ou 2 espécies com pelo menos 3 cartas.</p>' +
+      '<div class="placar celebracao-placar">' + linhas + '</div>' +
+      '<div class="celebracao-acoes">' +
+      '<button class="btn-secundario" id="celebracao-ver-mesa">Ver a mesa</button>' +
+      '<button class="btn-sair" id="celebracao-sair">Sair da sala</button>' +
       '</div></div></div>';
   }
 
@@ -2184,7 +2242,7 @@
             }).join('') + '</span><small class="' + bandoClasse + '" aria-hidden="' +
             (bando ? 'false' : 'true') + '">' + bando + '</small></button>';
         }).join('') + '</div></section>' +
-      folhaDecisaoHtml(jogo) + menuHtml(jogo, eu) + cartaAmpliadaHtml() + '</main>';
+      folhaDecisaoHtml(jogo) + celebracaoFimHtml(jogo) + menuHtml(jogo, eu) + cartaAmpliadaHtml() + '</main>';
     /* Partida salva de versão antiga parada em "bando" sem bando possível:
        destrava sozinha, sem perguntar continuar. */
     if (jogo.etapa === 'bando' && jogo.turnoId === ui.meuId && !ui.aguardandoAcao &&
